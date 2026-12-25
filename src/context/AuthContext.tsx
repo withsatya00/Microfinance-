@@ -1,57 +1,93 @@
-import { createContext, useContext, useMemo, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
+import { apiClient, getStoredToken, setStoredToken } from '../lib/apiClient'
+import { ApiClientError } from '../lib/apiTypes'
 
 export type UserRole = 'customer' | 'officer' | 'admin'
 
 export interface DemoSession {
+  id: string
   role: UserRole
   name: string
+  email: string
   loggedInAt: string
+}
+
+interface DemoLoginResponse {
+  id: string
+  name: string
+  email: string
+  role: UserRole
+  demo: true
+  token: string
+}
+
+interface DemoMeResponse {
+  id: string
+  name: string
+  email: string
+  role: UserRole
+  demo: true
 }
 
 interface AuthContextValue {
   session: DemoSession | null
-  login: (role: UserRole, name: string) => void
-  logout: () => void
+  isInitializing: boolean
+  login: (role: UserRole) => Promise<void>
+  logout: () => Promise<void>
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null)
 
-const STORAGE_KEY = 'techvunex_demo_session'
-
-function readStoredSession(): DemoSession | null {
-  if (typeof window === 'undefined') return null
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY)
-    if (!raw) return null
-    return JSON.parse(raw) as DemoSession
-  } catch {
-    return null
-  }
-}
-
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [session, setSession] = useState<DemoSession | null>(readStoredSession)
+  const [session, setSession] = useState<DemoSession | null>(null)
+  const [isInitializing, setIsInitializing] = useState(() => Boolean(getStoredToken()))
 
-  const login = (role: UserRole, name: string) => {
-    const next: DemoSession = { role, name, loggedInAt: new Date().toISOString() }
-    setSession(next)
+  useEffect(() => {
+    if (!getStoredToken()) return
+
+    apiClient
+      .get<DemoMeResponse>('/auth/me')
+      .then((me) => {
+        setSession({
+          id: me.id,
+          role: me.role,
+          name: me.name,
+          email: me.email,
+          loggedInAt: new Date().toISOString(),
+        })
+      })
+      .catch(() => {
+        setStoredToken(null)
+        setSession(null)
+      })
+      .finally(() => setIsInitializing(false))
+  }, [])
+
+  const login = async (role: UserRole) => {
+    const result = await apiClient.post<DemoLoginResponse>('/auth/demo-login', { role })
+    setStoredToken(result.token)
+    setSession({
+      id: result.id,
+      role: result.role,
+      name: result.name,
+      email: result.email,
+      loggedInAt: new Date().toISOString(),
+    })
+  }
+
+  const logout = async () => {
     try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next))
-    } catch {
-      // localStorage unavailable - demo session simply won't persist across reloads
+      await apiClient.post('/auth/logout')
+    } catch (error) {
+      if (!(error instanceof ApiClientError)) throw error
+      // Demo logout endpoint failing (e.g. network issue) should not block clearing the local session.
+    } finally {
+      setStoredToken(null)
+      setSession(null)
     }
   }
 
-  const logout = () => {
-    setSession(null)
-    try {
-      window.localStorage.removeItem(STORAGE_KEY)
-    } catch {
-      // ignore
-    }
-  }
-
-  const value = useMemo(() => ({ session, login, logout }), [session])
+  const value: AuthContextValue = { session, isInitializing, login, logout }
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }

@@ -162,6 +162,21 @@ async function main() {
     },
   })
 
+  await prisma.loan.create({
+    data: {
+      customerId: customerProfile.id,
+      productId: personalLoanProduct.id,
+      principal: 1_00_000,
+      interestRate: 22,
+      tenureMonths: 18,
+      emi: 6_439,
+      status: 'pending',
+      paidAmount: 0,
+      outstandingAmount: 1_00_000,
+      repaymentProgressPercent: 0,
+    },
+  })
+
   await prisma.repayment.createMany({
     data: Array.from({ length: 10 }, (_, i) => ({
       loanId: activeLoan.id,
@@ -210,9 +225,9 @@ async function main() {
 
   await prisma.notification.createMany({
     data: [
-      { customerId: customerProfile.id, title: 'EMI Due Reminder', message: 'Your EMI of ₹15,128 is due on 10 Jan 2026.', type: 'loan', read: false },
-      { customerId: customerProfile.id, title: 'Payment Received', message: 'We received your payment of ₹15,128.', type: 'payment', read: false },
-      { customerId: customerProfile.id, title: 'Document Pending', message: 'Please upload your latest bank statement.', type: 'kyc', read: true },
+      { customerId: customerProfile.id, title: 'EMI Due Reminder', message: 'Your EMI of ₹15,128 is due on 10 Jan 2026.', type: 'loan', read: false, createdAt: new Date('2026-01-05') },
+      { customerId: customerProfile.id, title: 'Payment Received', message: 'We received your payment of ₹15,128.', type: 'payment', read: false, createdAt: new Date('2025-11-10') },
+      { customerId: customerProfile.id, title: 'Document Pending', message: 'Please upload your latest bank statement.', type: 'kyc', read: true, createdAt: new Date('2025-11-02') },
     ],
   })
 

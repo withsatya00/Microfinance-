@@ -6,11 +6,15 @@ import { Button } from '../../components/ui/Button'
 import { Modal } from '../../components/ui/Modal'
 import { Input, Select, Textarea } from '../../components/ui/FormField'
 import { ButtonLink } from '../../components/ui/ButtonLink'
+import { LoadingState } from '../../components/ui/StateViews'
+import { ApiErrorState } from '../../components/ui/ApiErrorState'
 import { formatDate } from '../../utils/format'
 import { statusToVariant, formatStatusLabel } from '../../utils/statusBadge'
 import { useToast } from '../../context/ToastContext'
-import { useSupportTickets } from '../../hooks/useSupportTickets'
-import { faqItems, type SupportTicket } from '../../data/customerMockData'
+import { useAsync } from '../../hooks/useAsync'
+import { customerApi, type SupportTicketInput } from '../../lib/customerApi'
+import { ApiClientError } from '../../lib/apiTypes'
+import { faqItems } from '../../data/customerMockData'
 
 interface TicketForm {
   subject: string
@@ -22,10 +26,11 @@ interface TicketForm {
 const initialTicketForm: TicketForm = { subject: '', category: '', priority: '', description: '' }
 
 export function SupportPage() {
-  const { tickets, addTicket } = useSupportTickets()
+  const { data: tickets, loading, error, retry } = useAsync(() => customerApi.listSupportTickets(), [])
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [form, setForm] = useState<TicketForm>(initialTicketForm)
   const [errors, setErrors] = useState<Partial<TicketForm>>({})
+  const [isSubmitting, setIsSubmitting] = useState(false)
   const [openFaqId, setOpenFaqId] = useState<number | null>(null)
   const { showToast } = useToast()
 
@@ -43,24 +48,27 @@ export function SupportPage() {
     return Object.keys(nextErrors).length === 0
   }
 
-  const handleSubmit = (event: FormEvent) => {
+  const handleSubmit = async (event: FormEvent) => {
     event.preventDefault()
+    if (isSubmitting) return
     if (!validate()) return
 
-    const newTicket: SupportTicket = {
-      id: `TVX-TCK-${Math.floor(1000 + Math.random() * 9000)}`,
-      subject: form.subject,
-      category: form.category,
-      priority: form.priority as SupportTicket['priority'],
-      status: 'open',
-      createdAt: new Date().toISOString().slice(0, 10),
-      messages: [{ from: 'customer', text: form.description, date: new Date().toISOString().slice(0, 10) }],
+    setIsSubmitting(true)
+    try {
+      const ticket = await customerApi.createSupportTicket(form as SupportTicketInput)
+      setIsModalOpen(false)
+      setForm(initialTicketForm)
+      retry()
+      showToast(`Support ticket ${ticket.ticketCode} raised successfully.`, 'success')
+    } catch (apiError) {
+      if (apiError instanceof ApiClientError && apiError.kind === 'validation' && apiError.fields) {
+        setErrors((e) => ({ ...e, ...apiError.fields }))
+      } else if (apiError instanceof ApiClientError) {
+        showToast(apiError.message, 'error')
+      }
+    } finally {
+      setIsSubmitting(false)
     }
-
-    addTicket(newTicket)
-    setIsModalOpen(false)
-    setForm(initialTicketForm)
-    showToast(`Support ticket ${newTicket.id} raised successfully.`, 'success')
   }
 
   return (
@@ -78,28 +86,33 @@ export function SupportPage() {
         </Button>
       </div>
 
-      <div className="flex flex-col gap-4">
-        {tickets.map((ticket) => (
-          <Card key={ticket.id} className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <div className="flex flex-wrap items-center gap-2">
-                <p className="font-heading text-sm font-semibold text-charcoal-900">
-                  {ticket.subject}
+      {loading && <LoadingState label="Loading your support tickets..." />}
+      {error && <ApiErrorState error={error} onRetry={retry} />}
+
+      {tickets && (
+        <div className="flex flex-col gap-4">
+          {tickets.map((ticket) => (
+            <Card key={ticket.id} className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="font-heading text-sm font-semibold text-charcoal-900">
+                    {ticket.subject}
+                  </p>
+                  <Badge variant={statusToVariant(ticket.status)}>
+                    {formatStatusLabel(ticket.status)}
+                  </Badge>
+                </div>
+                <p className="mt-1 text-xs text-charcoal-500">
+                  {ticket.ticketCode} • {ticket.category} • Raised {formatDate(ticket.createdAt)}
                 </p>
-                <Badge variant={statusToVariant(ticket.status)}>
-                  {formatStatusLabel(ticket.status)}
-                </Badge>
               </div>
-              <p className="mt-1 text-xs text-charcoal-500">
-                {ticket.id} • {ticket.category} • Raised {formatDate(ticket.createdAt)}
-              </p>
-            </div>
-            <ButtonLink to={`/customer/support/${ticket.id}`} variant="outline" size="sm">
-              View Details
-            </ButtonLink>
-          </Card>
-        ))}
-      </div>
+              <ButtonLink to={`/customer/support/${ticket.id}`} variant="outline" size="sm">
+                View Details
+              </ButtonLink>
+            </Card>
+          ))}
+        </div>
+      )}
 
       <Card>
         <h3 className="font-heading text-base font-semibold text-charcoal-900">
@@ -178,10 +191,12 @@ export function SupportPage() {
             error={errors.description}
           />
           <div className="mt-1 flex justify-end gap-3">
-            <Button type="button" variant="outline" onClick={() => setIsModalOpen(false)}>
+            <Button type="button" variant="outline" onClick={() => setIsModalOpen(false)} disabled={isSubmitting}>
               Cancel
             </Button>
-            <Button type="submit">Submit Ticket</Button>
+            <Button type="submit" loading={isSubmitting}>
+              {isSubmitting ? 'Submitting…' : 'Submit Ticket'}
+            </Button>
           </div>
         </form>
       </Modal>

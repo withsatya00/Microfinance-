@@ -4,9 +4,10 @@ import { PageHeader } from '../../components/layout/PageHeader'
 import { Card } from '../../components/ui/Card'
 import { Input } from '../../components/ui/FormField'
 import { Button } from '../../components/ui/Button'
-import { calculateEmi, type EmiResult } from '../../utils/loanCalculations'
 import { formatCurrencyINR } from '../../utils/format'
 import { EMI_LIMITS } from '../../utils/constants'
+import { publicApi, type EmiCalculatorResult } from '../../lib/publicApi'
+import { ApiClientError } from '../../lib/apiTypes'
 
 interface FormState {
   principal: string
@@ -22,10 +23,18 @@ interface FormErrors {
 
 const initialForm: FormState = { principal: '500000', rate: '18', tenure: '24' }
 
+const backendFieldMap: Record<string, keyof FormErrors> = {
+  principal: 'principal',
+  annualRatePercent: 'rate',
+  tenureMonths: 'tenure',
+}
+
 export function EmiCalculatorPage() {
   const [form, setForm] = useState<FormState>(initialForm)
   const [errors, setErrors] = useState<FormErrors>({})
-  const [result, setResult] = useState<EmiResult | null>(null)
+  const [result, setResult] = useState<EmiCalculatorResult | null>(null)
+  const [isSubmitting, setIsSubmitting] = useState(false)
+  const [networkError, setNetworkError] = useState<ApiClientError | null>(null)
 
   const validate = (): {
     values?: { principal: number; rate: number; tenure: number }
@@ -70,27 +79,45 @@ export function EmiCalculatorPage() {
     return { values: { principal, rate, tenure } }
   }
 
-  const handleSubmit = (event: FormEvent) => {
+  const handleSubmit = async (event: FormEvent) => {
     event.preventDefault()
+    setNetworkError(null)
     const { values } = validate()
     if (!values) {
       setResult(null)
       return
     }
 
-    setResult(
-      calculateEmi({
+    setIsSubmitting(true)
+    try {
+      const calculated = await publicApi.calculateEmi({
         principal: values.principal,
         annualRatePercent: values.rate,
         tenureMonths: values.tenure,
-      }),
-    )
+      })
+      setResult(calculated)
+    } catch (error) {
+      setResult(null)
+      if (error instanceof ApiClientError && error.kind === 'validation' && error.fields) {
+        const nextErrors: FormErrors = {}
+        for (const [field, message] of Object.entries(error.fields)) {
+          const key = backendFieldMap[field]
+          if (key) nextErrors[key] = message
+        }
+        setErrors(nextErrors)
+      } else if (error instanceof ApiClientError) {
+        setNetworkError(error)
+      }
+    } finally {
+      setIsSubmitting(false)
+    }
   }
 
   const handleReset = () => {
     setForm(initialForm)
     setErrors({})
     setResult(null)
+    setNetworkError(null)
   }
 
   return (
@@ -148,10 +175,10 @@ export function EmiCalculatorPage() {
               />
 
               <div className="mt-1 flex gap-3">
-                <Button type="submit" className="flex-1">
-                  Calculate EMI
+                <Button type="submit" loading={isSubmitting} className="flex-1">
+                  {isSubmitting ? 'Calculating…' : 'Calculate EMI'}
                 </Button>
-                <Button type="button" variant="outline" onClick={handleReset}>
+                <Button type="button" variant="outline" onClick={handleReset} disabled={isSubmitting}>
                   Reset
                 </Button>
               </div>
@@ -159,6 +186,19 @@ export function EmiCalculatorPage() {
           </Card>
 
           <div className="flex flex-col gap-5">
+            {networkError && (
+              <Card className="border-danger/30 bg-danger-bg">
+                <div className="flex items-start gap-2">
+                  <AlertTriangle className="mt-0.5 size-5 shrink-0 text-danger" aria-hidden="true" />
+                  <div>
+                    <h3 className="font-heading text-sm font-semibold text-danger">
+                      Could not calculate EMI
+                    </h3>
+                    <p className="mt-1 text-sm text-charcoal-700">{networkError.message}</p>
+                  </div>
+                </div>
+              </Card>
+            )}
             {result ? (
               <Card className="bg-primary-900 text-white">
                 <p className="text-sm text-primary-100">Estimated Monthly EMI</p>

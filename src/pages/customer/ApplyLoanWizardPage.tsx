@@ -7,6 +7,8 @@ import { Input, Select, Textarea } from '../../components/ui/FormField'
 import { cn } from '../../utils/cn'
 import { formatCurrencyINR } from '../../utils/format'
 import { loanProducts } from '../../data/products'
+import { customerApi } from '../../lib/customerApi'
+import { ApiClientError } from '../../lib/apiTypes'
 
 interface WizardForm {
   productSlug: string
@@ -70,6 +72,7 @@ export function ApplyLoanWizardPage() {
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [referenceId, setReferenceId] = useState<string | null>(null)
+  const [submitError, setSubmitError] = useState<string | null>(null)
 
   const update = (patch: Partial<WizardForm>) => setForm((f) => ({ ...f, ...patch }))
 
@@ -168,12 +171,31 @@ export function ApplyLoanWizardPage() {
     setStepIndex((i) => Math.max(i - 1, 0))
   }
 
-  const handleSubmit = () => {
+  const handleSubmit = async () => {
+    if (isSubmitting || referenceId) return
+
     setIsSubmitting(true)
-    window.setTimeout(() => {
+    setSubmitError(null)
+    try {
+      const result = await customerApi.createLoanApplication({
+        productSlug: form.productSlug,
+        fullName: form.fullName,
+        mobile: form.mobile,
+        email: form.email || undefined,
+        requestedAmount: Number(form.requestedAmount),
+        tenureMonths: Number(form.tenureMonths),
+        purpose: form.purpose,
+      })
+      setReferenceId(result.referenceCode)
+    } catch (error) {
+      if (error instanceof ApiClientError) {
+        setSubmitError(error.message)
+      } else {
+        setSubmitError('Something went wrong while submitting your application.')
+      }
+    } finally {
       setIsSubmitting(false)
-      setReferenceId(`TVX-APP-${Math.floor(100000 + Math.random() * 900000)}`)
-    }, 900)
+    }
   }
 
   const selectedProduct = loanProducts.find((p) => p.slug === form.productSlug)
@@ -547,11 +569,17 @@ export function ApplyLoanWizardPage() {
         )}
       </Card>
 
+      {submitError && (
+        <p className="rounded-lg bg-danger-bg px-3 py-2 text-sm text-danger" role="alert">
+          {submitError}
+        </p>
+      )}
+
       <div className="flex items-center justify-between gap-3">
         <Button
           variant="outline"
           onClick={goBack}
-          disabled={stepIndex === 0}
+          disabled={stepIndex === 0 || isSubmitting}
           className="flex items-center gap-1.5"
         >
           <ChevronLeft className="size-4" aria-hidden="true" />

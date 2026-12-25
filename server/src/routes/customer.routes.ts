@@ -8,12 +8,18 @@ import {
   createLoanApplication,
   listNotifications,
   markNotificationRead,
+  markAllNotificationsRead,
   listSupportTickets,
   createSupportTicket,
+  addTicketMessage,
 } from '../controllers/customer.controller.js'
 import { requireDemoRole } from '../middleware/demoAuth.js'
 import { validateBody } from '../middleware/validate.js'
-import { loanApplicationSchema, supportTicketSchema } from '../schemas/customer.schemas.js'
+import {
+  loanApplicationSchema,
+  supportTicketSchema,
+  ticketMessageSchema,
+} from '../schemas/customer.schemas.js'
 
 export const customerRouter = Router()
 
@@ -30,10 +36,16 @@ customerRouter.post(
   createLoanApplication,
 )
 customerRouter.get('/customer/notifications', listNotifications)
+customerRouter.patch('/customer/notifications/read-all', markAllNotificationsRead)
 customerRouter.patch('/customer/notifications/:id/read', markNotificationRead)
 customerRouter.get('/customer/support-tickets', listSupportTickets)
 customerRouter.post(
   '/customer/support-tickets',
   validateBody(supportTicketSchema),
   createSupportTicket,
+)
+customerRouter.post(
+  '/customer/support-tickets/:id/messages',
+  validateBody(ticketMessageSchema),
+  addTicketMessage,
 )

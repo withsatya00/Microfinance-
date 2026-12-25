@@ -5,9 +5,10 @@ import { Card } from '../../components/ui/Card'
 import { Input } from '../../components/ui/FormField'
 import { Button } from '../../components/ui/Button'
 import { ButtonLink } from '../../components/ui/ButtonLink'
-import { checkEligibility, type EligibilityResult } from '../../utils/loanCalculations'
 import { formatCurrencyINR } from '../../utils/format'
 import { ELIGIBILITY_LIMITS } from '../../utils/constants'
+import { publicApi, type EligibilityCalculatorResult } from '../../lib/publicApi'
+import { ApiClientError } from '../../lib/apiTypes'
 
 interface FormState {
   income: string
@@ -30,11 +31,20 @@ const initialForm: FormState = {
   requestedAmount: '150000',
 }
 
+const backendFieldMap: Record<string, keyof FormErrors> = {
+  monthlyIncome: 'income',
+  monthlyObligations: 'obligations',
+  age: 'age',
+  requestedAmount: 'requestedAmount',
+}
+
 export function EligibilityCheckerPage() {
   const [form, setForm] = useState<FormState>(initialForm)
   const [errors, setErrors] = useState<FormErrors>({})
-  const [result, setResult] = useState<EligibilityResult | null>(null)
+  const [result, setResult] = useState<EligibilityCalculatorResult | null>(null)
   const [hasSubmitted, setHasSubmitted] = useState(false)
+  const [isSubmitting, setIsSubmitting] = useState(false)
+  const [networkError, setNetworkError] = useState<ApiClientError | null>(null)
 
   const validate = () => {
     const nextErrors: FormErrors = {}
@@ -81,23 +91,40 @@ export function EligibilityCheckerPage() {
     return { income, obligations, age, requestedAmount }
   }
 
-  const handleSubmit = (event: FormEvent) => {
+  const handleSubmit = async (event: FormEvent) => {
     event.preventDefault()
     setHasSubmitted(true)
+    setNetworkError(null)
     const values = validate()
     if (!values) {
       setResult(null)
       return
     }
 
-    setResult(
-      checkEligibility({
+    setIsSubmitting(true)
+    try {
+      const checked = await publicApi.checkEligibility({
         monthlyIncome: values.income,
         monthlyObligations: values.obligations,
         age: values.age,
         requestedAmount: values.requestedAmount,
-      }),
-    )
+      })
+      setResult(checked)
+    } catch (error) {
+      setResult(null)
+      if (error instanceof ApiClientError && error.kind === 'validation' && error.fields) {
+        const nextErrors: FormErrors = {}
+        for (const [field, message] of Object.entries(error.fields)) {
+          const key = backendFieldMap[field]
+          if (key) nextErrors[key] = message
+        }
+        setErrors(nextErrors)
+      } else if (error instanceof ApiClientError) {
+        setNetworkError(error)
+      }
+    } finally {
+      setIsSubmitting(false)
+    }
   }
 
   return (
@@ -159,13 +186,26 @@ export function EligibilityCheckerPage() {
                 error={errors.requestedAmount}
               />
 
-              <Button type="submit" className="mt-1">
-                Check Eligibility
+              <Button type="submit" loading={isSubmitting} className="mt-1">
+                {isSubmitting ? 'Checking…' : 'Check Eligibility'}
               </Button>
             </form>
           </Card>
 
           <div className="flex flex-col gap-5">
+            {networkError && (
+              <Card className="border-danger/30 bg-danger-bg">
+                <div className="flex items-start gap-2">
+                  <AlertTriangle className="mt-0.5 size-5 shrink-0 text-danger" aria-hidden="true" />
+                  <div>
+                    <h3 className="font-heading text-sm font-semibold text-danger">
+                      Could not check eligibility
+                    </h3>
+                    <p className="mt-1 text-sm text-charcoal-700">{networkError.message}</p>
+                  </div>
+                </div>
+              </Card>
+            )}
             {result ? (
               <Card
                 className={

@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Bell, ChevronDown, LogOut, Menu, Settings, User as UserIcon } from 'lucide-react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext'
-import { useNotifications } from '../../hooks/useNotifications'
+import { useApiNotifications } from '../../hooks/useApiNotifications'
 import { cn } from '../../utils/cn'
 
 interface PortalTopbarProps {
@@ -15,10 +15,10 @@ export function PortalTopbar({ onMenuClick, title }: PortalTopbarProps) {
   const [isNotifOpen, setIsNotifOpen] = useState(false)
   const { session, logout } = useAuth()
   const navigate = useNavigate()
-  const { items: notificationItems, unreadCount } = useNotifications()
+  const { items: notificationItems, unreadCount } = useApiNotifications()
 
-  const handleLogout = () => {
-    logout()
+  const handleLogout = async () => {
+    await logout()
     navigate('/login')
   }
 

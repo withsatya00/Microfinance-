@@ -5,29 +5,48 @@ import { Badge } from '../../components/ui/Badge'
 import { ButtonLink } from '../../components/ui/ButtonLink'
 import { ProgressBar } from '../../components/ui/ProgressBar'
 import { StatCard } from '../../components/ui/StatCard'
+import { SkeletonCard } from '../../components/ui/Skeleton'
+import { ApiErrorState } from '../../components/ui/ApiErrorState'
+import { EmptyState } from '../../components/ui/StateViews'
 import { formatCurrencyINR, formatDate } from '../../utils/format'
 import { statusToVariant, formatStatusLabel } from '../../utils/statusBadge'
 import { useAuth } from '../../context/AuthContext'
-import {
-  customerProfile,
-  customerLoans,
-  savingsAccounts,
-  recentActivity,
-} from '../../data/customerMockData'
+import { useAsync } from '../../hooks/useAsync'
+import { customerApi } from '../../lib/customerApi'
+import { savingsAccounts } from '../../data/customerMockData'
 
 export function DashboardPage() {
   const { session } = useAuth()
-  const activeLoan = customerLoans.find((loan) => loan.status === 'active')
-  const totalOutstanding = customerLoans
-    .filter((loan) => loan.status === 'active')
-    .reduce((sum, loan) => sum + loan.outstandingAmount, 0)
+  const { data: dashboard, loading, error, retry } = useAsync(() => customerApi.getDashboard(), [])
+
   const totalSavings = savingsAccounts.reduce((sum, acc) => sum + acc.balance, 0)
+
+  if (loading) {
+    return (
+      <div className="flex flex-col gap-6">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <SkeletonCard />
+          <SkeletonCard />
+          <SkeletonCard />
+          <SkeletonCard />
+        </div>
+      </div>
+    )
+  }
+
+  if (error) {
+    return <ApiErrorState error={error} onRetry={retry} />
+  }
+
+  if (!dashboard) return null
+
+  const { activeLoan } = dashboard
 
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-1">
         <h2 className="font-heading text-xl font-bold text-charcoal-900">
-          Welcome back, {session?.name?.split(' ')[0] ?? customerProfile.name.split(' ')[0]}
+          Welcome back, {(session?.name ?? dashboard.profile.name).split(' ')[0]}
         </h2>
         <p className="text-sm text-charcoal-500">
           Here is a snapshot of your loans, payments and account activity.
@@ -37,27 +56,23 @@ export function DashboardPage() {
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard
           label="KYC Status"
-          value={formatStatusLabel(customerProfile.kycStatus)}
+          value={formatStatusLabel(dashboard.profile.kycStatus)}
           icon={FileCheck}
         />
-        <StatCard
-          label="Active Loans"
-          value={String(customerLoans.filter((l) => l.status === 'active').length)}
-          icon={Wallet}
-        />
-        <StatCard label="Total Outstanding" value={formatCurrencyINR(totalOutstanding)} />
+        <StatCard label="Active Loans" value={String(dashboard.activeLoanCount)} icon={Wallet} />
+        <StatCard label="Total Outstanding" value={formatCurrencyINR(dashboard.totalOutstanding)} />
         <StatCard label="Total Savings Balance" value={formatCurrencyINR(totalSavings)} />
       </div>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <div className="flex flex-col gap-6 lg:col-span-2">
-          {activeLoan && (
+          {activeLoan ? (
             <Card>
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <p className="text-xs text-charcoal-500">Active Loan</p>
                   <h3 className="mt-1 font-heading text-lg font-semibold text-charcoal-900">
-                    {activeLoan.productName}
+                    {activeLoan.product.name}
                   </h3>
                 </div>
                 <Badge variant={statusToVariant(activeLoan.status)}>
@@ -108,6 +123,16 @@ export function DashboardPage() {
                 </ButtonLink>
               </div>
             </Card>
+          ) : (
+            <EmptyState
+              title="No active loan"
+              description="You don't have an active loan right now. Apply for a new loan to get started."
+              action={
+                <ButtonLink to="/customer/loans/apply" size="sm">
+                  Apply for a Loan
+                </ButtonLink>
+              }
+            />
           )}
 
           <Card>
@@ -134,22 +159,30 @@ export function DashboardPage() {
                 </div>
               ))}
             </div>
+            <p className="mt-3 text-[11px] text-charcoal-300">
+              Savings/RD/FD data shown here is illustrative demo content — not yet backed by
+              a live API.
+            </p>
           </Card>
 
           <Card>
             <h3 className="font-heading text-base font-semibold text-charcoal-900">
               Recent Activity
             </h3>
-            <ul className="mt-4 flex flex-col gap-3">
-              {recentActivity.map((activity) => (
-                <li key={activity.id} className="flex items-start justify-between gap-3 text-sm">
-                  <span className="text-charcoal-700">{activity.text}</span>
-                  <span className="shrink-0 whitespace-nowrap text-xs text-charcoal-500">
-                    {formatDate(activity.date)}
-                  </span>
-                </li>
-              ))}
-            </ul>
+            {dashboard.recentNotifications.length === 0 ? (
+              <p className="mt-3 text-sm text-charcoal-500">No recent activity yet.</p>
+            ) : (
+              <ul className="mt-4 flex flex-col gap-3">
+                {dashboard.recentNotifications.map((item) => (
+                  <li key={item.id} className="flex items-start justify-between gap-3 text-sm">
+                    <span className="text-charcoal-700">{item.title}</span>
+                    <span className="shrink-0 whitespace-nowrap text-xs text-charcoal-500">
+                      {formatDate(item.createdAt)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
           </Card>
         </div>
 

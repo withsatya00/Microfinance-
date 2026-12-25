@@ -8,6 +8,7 @@ import { Button } from '../../components/ui/Button'
 import { useAuth, type UserRole } from '../../context/AuthContext'
 import { useToast } from '../../context/ToastContext'
 import { DEMO_DISCLAIMER } from '../../utils/constants'
+import { ApiClientError } from '../../lib/apiTypes'
 
 const roleTabs = [
   { value: 'customer' as UserRole, label: 'Customer', icon: User },
@@ -27,7 +28,7 @@ export function LoginPage() {
   const [role, setRole] = useState<UserRole>('customer')
   const [mobile, setMobile] = useState('')
   const [password, setPassword] = useState('')
-  const [errors, setErrors] = useState<{ mobile?: string; password?: string }>({})
+  const [errors, setErrors] = useState<{ mobile?: string; password?: string; form?: string }>({})
   const [isSubmitting, setIsSubmitting] = useState(false)
 
   const { login } = useAuth()
@@ -53,20 +54,25 @@ export function LoginPage() {
     return Object.keys(nextErrors).length === 0
   }
 
-  const handleSubmit = (event: FormEvent) => {
+  const handleSubmit = async (event: FormEvent) => {
     event.preventDefault()
     if (!validate()) return
 
     setIsSubmitting(true)
-    window.setTimeout(() => {
-      login(
-        role,
-        `Demo ${roleTabs.find((item) => item.value === role)?.label} (${mobile})`,
-      )
+    setErrors((e) => ({ ...e, form: undefined }))
+    try {
+      await login(role)
       showToast('Demo login successful. Redirecting to your dashboard.', 'success')
-      setIsSubmitting(false)
       navigate(roleRedirects[role])
-    }, 600)
+    } catch (error) {
+      const message =
+        error instanceof ApiClientError
+          ? error.message
+          : 'Unable to sign in right now. Please try again.'
+      setErrors((e) => ({ ...e, form: message }))
+    } finally {
+      setIsSubmitting(false)
+    }
   }
 
   return (
@@ -105,6 +111,12 @@ export function LoginPage() {
           error={errors.password}
           hint="Demo only — any mobile number pattern + 4+ character password will work."
         />
+
+        {errors.form && (
+          <p className="rounded-lg bg-danger-bg px-3 py-2 text-sm text-danger" role="alert">
+            {errors.form}
+          </p>
+        )}
 
         <Button type="submit" loading={isSubmitting} className="mt-1 w-full">
           {isSubmitting

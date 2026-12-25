@@ -4,18 +4,41 @@ import { Card } from '../../components/ui/Card'
 import { Button } from '../../components/ui/Button'
 import { Modal } from '../../components/ui/Modal'
 import { DataTable } from '../../components/ui/DataTable'
-import { EmptyState } from '../../components/ui/StateViews'
+import { EmptyState, LoadingState } from '../../components/ui/StateViews'
+import { ApiErrorState } from '../../components/ui/ApiErrorState'
 import { formatCurrencyINR, formatDate } from '../../utils/format'
 import { useToast } from '../../context/ToastContext'
-import { customerLoans, payments, type Payment } from '../../data/customerMockData'
+import { useAsync } from '../../hooks/useAsync'
+import { customerApi, type ApiRepayment } from '../../lib/customerApi'
+
+interface ReceiptState {
+  amount: number
+  date: string
+  method: string
+  receiptNo: string
+}
 
 export function PaymentsPage() {
   const [isConfirmOpen, setIsConfirmOpen] = useState(false)
   const [isProcessing, setIsProcessing] = useState(false)
-  const [receipt, setReceipt] = useState<Payment | null>(null)
+  const [receipt, setReceipt] = useState<ReceiptState | null>(null)
   const { showToast } = useToast()
 
-  const activeLoan = customerLoans.find((loan) => loan.status === 'active')
+  const {
+    data: loans,
+    loading: loansLoading,
+    error: loansError,
+    retry: retryLoans,
+  } = useAsync(() => customerApi.listLoans(), [])
+  const {
+    data: repayments,
+    loading: repaymentsLoading,
+    error: repaymentsError,
+    retry: retryRepayments,
+  } = useAsync(() => customerApi.listRepayments(), [])
+
+  const activeLoan = loans?.find((loan) => loan.status === 'active')
+  const paidRepayments = (repayments ?? []).filter((r) => r.status === 'paid')
 
   const handleConfirmPayment = () => {
     setIsProcessing(true)
@@ -24,15 +47,16 @@ export function PaymentsPage() {
       setIsConfirmOpen(false)
       if (activeLoan) {
         setReceipt({
-          id: `pay-${Date.now()}`,
-          loanId: activeLoan.id,
           amount: activeLoan.nextEmiAmount ?? activeLoan.emi,
           date: new Date().toISOString().slice(0, 10),
           method: 'UPI (Demo)',
           receiptNo: `RCPT-${Math.floor(10000 + Math.random() * 90000)}`,
         })
       }
-      showToast('Payment successful (demo). No real payment gateway was used.', 'success')
+      showToast(
+        'Demo payment flow — no real transaction is processed. Payment marked successful.',
+        'success',
+      )
     }, 1200)
   }
 
@@ -91,53 +115,70 @@ export function PaymentsPage() {
         </Card>
       )}
 
-      {activeLoan ? (
-        <Card>
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <div>
-              <p className="text-xs text-charcoal-500">Upcoming EMI — {activeLoan.productName}</p>
-              <p className="mt-1 font-heading text-2xl font-bold text-charcoal-900">
-                {activeLoan.nextEmiAmount ? formatCurrencyINR(activeLoan.nextEmiAmount) : '—'}
-              </p>
-              <p className="mt-1 text-sm text-charcoal-500">
-                Due {activeLoan.nextEmiDate ? formatDate(activeLoan.nextEmiDate) : '—'}
-              </p>
+      {loansLoading && <LoadingState label="Loading your upcoming EMI..." />}
+      {loansError && <ApiErrorState error={loansError} onRetry={retryLoans} />}
+
+      {loans &&
+        (activeLoan ? (
+          <Card>
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div>
+                <p className="text-xs text-charcoal-500">
+                  Upcoming EMI — {activeLoan.product?.name ?? 'Loan'}
+                </p>
+                <p className="mt-1 font-heading text-2xl font-bold text-charcoal-900">
+                  {activeLoan.nextEmiAmount ? formatCurrencyINR(activeLoan.nextEmiAmount) : '—'}
+                </p>
+                <p className="mt-1 text-sm text-charcoal-500">
+                  Due {activeLoan.nextEmiDate ? formatDate(activeLoan.nextEmiDate) : '—'}
+                </p>
+              </div>
+              <Button onClick={() => setIsConfirmOpen(true)} className="flex items-center gap-1.5">
+                <Wallet className="size-4" aria-hidden="true" />
+                Pay EMI Now
+              </Button>
             </div>
-            <Button
-              onClick={() => setIsConfirmOpen(true)}
-              className="flex items-center gap-1.5"
-            >
-              <Wallet className="size-4" aria-hidden="true" />
-              Pay EMI Now
-            </Button>
-          </div>
-        </Card>
-      ) : (
-        <EmptyState title="No active loan" description="You don't have an active loan with an upcoming EMI." />
-      )}
+          </Card>
+        ) : (
+          <EmptyState
+            title="No active loan"
+            description="You don't have an active loan with an upcoming EMI."
+          />
+        ))}
 
       <Card>
         <h3 className="font-heading text-base font-semibold text-charcoal-900">
           Payment History
         </h3>
         <div className="mt-4">
-          <DataTable<Payment>
-            columns={[
-              { key: 'date', header: 'Date', render: (r) => formatDate(r.date) },
-              { key: 'amount', header: 'Amount', render: (r) => formatCurrencyINR(r.amount) },
-              { key: 'method', header: 'Method', render: (r) => r.method },
-              { key: 'receipt', header: 'Receipt No.', render: (r) => r.receiptNo },
-            ]}
-            rows={payments}
-            getRowKey={(r) => r.id}
-            emptyTitle="No payments yet"
-          />
+          {repaymentsLoading && <LoadingState label="Loading payment history..." />}
+          {repaymentsError && <ApiErrorState error={repaymentsError} onRetry={retryRepayments} />}
+          {repayments && (
+            <DataTable<ApiRepayment>
+              columns={[
+                {
+                  key: 'date',
+                  header: 'Date',
+                  render: (r) => (r.paidDate ? formatDate(r.paidDate) : '—'),
+                },
+                { key: 'amount', header: 'Amount', render: (r) => formatCurrencyINR(r.amount) },
+                { key: 'method', header: 'Method', render: (r) => r.method ?? '—' },
+                { key: 'receipt', header: 'Receipt No.', render: (r) => r.receiptNo ?? '—' },
+              ]}
+              rows={paidRepayments}
+              getRowKey={(r) => r.id}
+              emptyTitle="No payments yet"
+            />
+          )}
         </div>
       </Card>
 
       <div className="flex items-start gap-2 rounded-xl bg-ivory-200 p-4 text-xs text-charcoal-500">
         <Info className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
         <p>
+          <strong className="text-charcoal-700">
+            Demo payment flow — no real transaction is processed.
+          </strong>{' '}
           This demo does not use a real payment gateway. All payments, receipts and
           confirmations shown here are simulated for presentation purposes only.
         </p>
@@ -155,7 +196,7 @@ export function PaymentsPage() {
               <strong>
                 {activeLoan.nextEmiAmount ? formatCurrencyINR(activeLoan.nextEmiAmount) : '—'}
               </strong>{' '}
-              towards your {activeLoan.productName}.
+              towards your {activeLoan.product?.name ?? 'loan'}.
             </p>
             <p className="mt-2 rounded-lg bg-ivory-100 p-3 text-xs text-charcoal-500">
               This is a simulated payment. No real money is transferred and no real

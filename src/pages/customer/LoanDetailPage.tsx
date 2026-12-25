@@ -1,36 +1,46 @@
 import { Download } from 'lucide-react'
-import { Navigate, useParams } from 'react-router-dom'
+import { useParams } from 'react-router-dom'
 import { Card } from '../../components/ui/Card'
 import { Badge } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
 import { ButtonLink } from '../../components/ui/ButtonLink'
 import { ProgressBar } from '../../components/ui/ProgressBar'
 import { DataTable } from '../../components/ui/DataTable'
+import { LoadingState } from '../../components/ui/StateViews'
+import { ApiErrorState } from '../../components/ui/ApiErrorState'
 import { formatCurrencyINR, formatDate } from '../../utils/format'
 import { statusToVariant, formatStatusLabel } from '../../utils/statusBadge'
 import { useToast } from '../../context/ToastContext'
-import { getLoanById, type Installment } from '../../data/customerMockData'
+import { useAsync } from '../../hooks/useAsync'
+import { customerApi, type ApiRepayment } from '../../lib/customerApi'
 
 export function LoanDetailPage() {
   const { id } = useParams<{ id: string }>()
-  const loan = id ? getLoanById(id) : undefined
   const { showToast } = useToast()
-
-  if (!loan) {
-    return <Navigate to="/customer/loans" replace />
-  }
+  const {
+    data: loan,
+    loading,
+    error,
+    retry,
+  } = useAsync(() => customerApi.getLoan(id ?? ''), [id])
 
   const handleDownloadStatement = () => {
     showToast('Demo statement generated. No real document is downloaded in this demo.', 'info')
   }
 
+  if (loading) return <LoadingState label="Loading loan details..." />
+  if (error) return <ApiErrorState error={error} onRetry={retry} />
+  if (!loan) return null
+
+  const schedule = loan.repayments ?? []
+
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <p className="text-xs text-charcoal-500">{loan.id.toUpperCase()}</p>
+          <p className="text-xs text-charcoal-500">{loan.id.slice(0, 10).toUpperCase()}</p>
           <h2 className="mt-0.5 font-heading text-xl font-bold text-charcoal-900">
-            {loan.productName}
+            {loan.product?.name ?? 'Loan'}
           </h2>
         </div>
         <Badge variant={statusToVariant(loan.status)}>{formatStatusLabel(loan.status)}</Badge>
@@ -102,13 +112,13 @@ export function LoanDetailPage() {
         </Card>
       </div>
 
-      {loan.schedule.length > 0 && (
+      {schedule.length > 0 && (
         <Card>
           <h3 className="font-heading text-base font-semibold text-charcoal-900">
             Repayment Schedule
           </h3>
           <div className="mt-4">
-            <DataTable<Installment>
+            <DataTable<ApiRepayment>
               columns={[
                 { key: 'no', header: '#', render: (r) => r.installmentNo },
                 { key: 'due', header: 'Due Date', render: (r) => formatDate(r.dueDate) },
@@ -123,8 +133,8 @@ export function LoanDetailPage() {
                   ),
                 },
               ]}
-              rows={loan.schedule}
-              getRowKey={(r) => String(r.installmentNo)}
+              rows={schedule}
+              getRowKey={(r) => r.id}
             />
           </div>
         </Card>

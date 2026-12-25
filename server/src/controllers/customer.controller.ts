@@ -183,3 +183,32 @@ export async function createSupportTicket(req: Request, res: Response) {
 
   sendSuccess(res, ticket, `Support ticket ${ticket.ticketCode} raised successfully.`, 201)
 }
+
+export async function addTicketMessage(req: Request, res: Response) {
+  const profile = await getCustomerProfileOrThrow(req.demoUser!.id)
+  const id = req.params.id as string
+  const { text } = req.body as { text: string }
+
+  const ticket = await prisma.supportTicket.findFirst({ where: { id, customerId: profile.id } })
+  if (!ticket) {
+    throw ApiError.notFound(`No support ticket found with id "${id}" for this customer.`)
+  }
+
+  await prisma.ticketMessage.create({ data: { ticketId: ticket.id, sender: 'customer', text } })
+
+  const updated = await prisma.supportTicket.findUnique({
+    where: { id: ticket.id },
+    include: { messages: { orderBy: { sentAt: 'asc' } } },
+  })
+
+  sendSuccess(res, updated, 'Reply sent.')
+}
+
+export async function markAllNotificationsRead(req: Request, res: Response) {
+  const profile = await getCustomerProfileOrThrow(req.demoUser!.id)
+  const result = await prisma.notification.updateMany({
+    where: { customerId: profile.id, read: false },
+    data: { read: true },
+  })
+  sendSuccess(res, { updatedCount: result.count }, 'All notifications marked as read.')
+}

@@ -6,6 +6,8 @@ import { Input, Select } from '../../components/ui/FormField'
 import { Button } from '../../components/ui/Button'
 import { ButtonLink } from '../../components/ui/ButtonLink'
 import { loanProducts } from '../../data/products'
+import { publicApi } from '../../lib/publicApi'
+import { ApiClientError } from '../../lib/apiTypes'
 
 interface FormState {
   name: string
@@ -21,6 +23,7 @@ interface FormErrors {
   productSlug?: string
   requestedAmount?: string
   city?: string
+  form?: string
 }
 
 const mobilePattern = /^[6-9]\d{9}$/
@@ -66,15 +69,31 @@ export function ApplyPage() {
     return Object.keys(nextErrors).length === 0
   }
 
-  const handleSubmit = (event: FormEvent) => {
+  const handleSubmit = async (event: FormEvent) => {
     event.preventDefault()
+    if (isSubmitting) return
     if (!validate()) return
 
     setIsSubmitting(true)
-    window.setTimeout(() => {
+    setErrors((e) => ({ ...e, form: undefined }))
+    try {
+      const result = await publicApi.createLeadApplication({
+        name: form.name,
+        mobile: form.mobile,
+        productSlug: form.productSlug,
+        requestedAmount: Number(form.requestedAmount),
+        city: form.city,
+      })
+      setReferenceId(result.referenceCode)
+    } catch (error) {
+      if (error instanceof ApiClientError && error.kind === 'validation' && error.fields) {
+        setErrors((e) => ({ ...e, ...error.fields }))
+      } else if (error instanceof ApiClientError) {
+        setErrors((e) => ({ ...e, form: error.message }))
+      }
+    } finally {
       setIsSubmitting(false)
-      setReferenceId(`TVX-${Math.floor(100000 + Math.random() * 900000)}`)
-    }, 700)
+    }
   }
 
   if (referenceId) {
@@ -173,7 +192,13 @@ export function ApplyPage() {
               error={errors.city}
             />
 
-            <Button type="submit" loading={isSubmitting} className="mt-1">
+            {errors.form && (
+              <p className="rounded-lg bg-danger-bg px-3 py-2 text-sm text-danger" role="alert">
+                {errors.form}
+              </p>
+            )}
+
+            <Button type="submit" loading={isSubmitting} disabled={isSubmitting} className="mt-1">
               {isSubmitting ? (
                 'Submitting…'
               ) : (

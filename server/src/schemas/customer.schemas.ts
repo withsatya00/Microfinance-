@@ -28,3 +28,7 @@ export const supportTicketSchema = z.object({
   }),
   description: z.string().trim().min(10, 'Description should be at least 10 characters.'),
 })
+
+export const ticketMessageSchema = z.object({
+  text: z.string().trim().min(1, 'Message cannot be empty.').max(2000, 'Message is too long.'),
+})
