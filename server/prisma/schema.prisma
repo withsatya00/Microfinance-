@@ -24,32 +24,42 @@ model User {
   role      String
   createdAt DateTime @default(now())
 
-  customerProfile CustomerProfile?
-  auditLogs       AuditLog[]
+  customerProfile  CustomerProfile?
+  officerProfile   OfficerProfile?
+  auditLogs        AuditLog[]
+  assignedCustomers CustomerProfile[]  @relation("OfficerCustomers")
+  assignedApplications LoanApplication[] @relation("OfficerApplications")
+  applicationNotes ApplicationNote[]
+  leads            Lead[]
+  fieldVisits      FieldVisit[]
+  commissions      Commission[]
 }
 
 model CustomerProfile {
-  id             String @id @default(cuid())
-  userId         String @unique
-  user           User   @relation(fields: [userId], references: [id])
-  mobile         String
-  dob            String
-  panMasked      String
-  aadhaarMasked  String
-  addressLine    String
-  city           String
-  state          String
-  pincode        String
-  employmentType String
-  employerName   String
-  monthlyIncome  Float
-  kycStatus      String @default("pending")
+  id                String  @id @default(cuid())
+  userId            String  @unique
+  user              User    @relation(fields: [userId], references: [id])
+  mobile            String
+  dob               String
+  panMasked         String
+  aadhaarMasked     String
+  addressLine       String
+  city              String
+  state             String
+  pincode           String
+  employmentType    String
+  employerName      String
+  monthlyIncome     Float
+  kycStatus         String  @default("pending")
+  assignedOfficerId String?
+  assignedOfficer   User?   @relation("OfficerCustomers", fields: [assignedOfficerId], references: [id])
 
   loanApplications LoanApplication[]
   loans            Loan[]
   documents        Document[]
   supportTickets   SupportTicket[]
   notifications    Notification[]
+  fieldVisits      FieldVisit[]
 }
 
 model LoanProduct {
@@ -67,23 +77,41 @@ model LoanProduct {
 
   loanApplications LoanApplication[]
   loans            Loan[]
+  leads            Lead[]
 }
 
 model LoanApplication {
-  id              String           @id @default(cuid())
-  referenceCode   String           @unique
-  customerId      String?
-  customer        CustomerProfile? @relation(fields: [customerId], references: [id])
-  productId       String
-  product         LoanProduct      @relation(fields: [productId], references: [id])
-  fullName        String
-  mobile          String
-  email           String?
-  requestedAmount Float
-  tenureMonths    Int
-  purpose         String
-  status          String           @default("pending")
-  createdAt       DateTime         @default(now())
+  id                  String           @id @default(cuid())
+  referenceCode       String           @unique
+  customerId          String?
+  customer            CustomerProfile? @relation(fields: [customerId], references: [id])
+  productId           String
+  product             LoanProduct      @relation(fields: [productId], references: [id])
+  fullName            String
+  mobile              String
+  email               String?
+  requestedAmount     Float
+  tenureMonths        Int
+  purpose             String
+  status              String           @default("pending")
+  currentStage        String           @default("submitted")
+  assignedOfficerId   String?
+  assignedOfficer     User?            @relation("OfficerApplications", fields: [assignedOfficerId], references: [id])
+  recommendationStatus String?
+  recommendationReason String?
+  createdAt           DateTime         @default(now())
+
+  notes ApplicationNote[]
+}
+
+model ApplicationNote {
+  id            String          @id @default(cuid())
+  applicationId String
+  application   LoanApplication @relation(fields: [applicationId], references: [id])
+  officerId     String
+  officer       User            @relation(fields: [officerId], references: [id])
+  note          String
+  createdAt     DateTime        @default(now())
 }
 
 model Loan {
@@ -183,4 +211,60 @@ model AuditLog {
   action    String
   details   String?
   createdAt DateTime @default(now())
+}
+
+model OfficerProfile {
+  id           String @id @default(cuid())
+  userId       String @unique
+  user         User   @relation(fields: [userId], references: [id])
+  employeeCode String
+  mobile       String
+  branchName   String
+  assignedArea String
+}
+
+model Lead {
+  id                String       @id @default(cuid())
+  assignedOfficerId String
+  assignedOfficer   User         @relation(fields: [assignedOfficerId], references: [id])
+  fullName          String
+  mobile            String
+  email             String?
+  productId         String?
+  product           LoanProduct? @relation(fields: [productId], references: [id])
+  requestedAmount   Float?
+  city              String
+  status            String       @default("new")
+  priority          String       @default("medium")
+  notes             String?
+  nextFollowUpDate  DateTime?
+  createdAt         DateTime     @default(now())
+  updatedAt         DateTime     @updatedAt
+}
+
+model FieldVisit {
+  id               String          @id @default(cuid())
+  officerId        String
+  officer          User            @relation(fields: [officerId], references: [id])
+  customerId       String
+  customer         CustomerProfile @relation(fields: [customerId], references: [id])
+  purpose          String
+  scheduledDate    DateTime
+  status           String          @default("scheduled")
+  checkInAt        DateTime?
+  checkOutAt       DateTime?
+  gpsVerified      Boolean         @default(false)
+  notes            String?
+  nextFollowUpDate DateTime?
+}
+
+model Commission {
+  id                String   @id @default(cuid())
+  officerId         String
+  officer           User     @relation(fields: [officerId], references: [id])
+  month             String
+  amount            Float
+  status            String   @default("pending")
+  sourceDescription String
+  createdAt         DateTime @default(now())
 }

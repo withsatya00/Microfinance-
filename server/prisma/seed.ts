@@ -2,17 +2,35 @@ import { PrismaClient } from '@prisma/client'
 
 const prisma = new PrismaClient()
 
+function todayAt(hour: number, minute = 0): Date {
+  const date = new Date()
+  date.setHours(hour, minute, 0, 0)
+  return date
+}
+
+function daysFromNow(days: number): Date {
+  const date = new Date()
+  date.setDate(date.getDate() + days)
+  date.setHours(0, 0, 0, 0)
+  return date
+}
+
 async function main() {
   console.log('Seeding demo data...')
 
+  await prisma.applicationNote.deleteMany()
   await prisma.ticketMessage.deleteMany()
   await prisma.supportTicket.deleteMany()
   await prisma.notification.deleteMany()
+  await prisma.fieldVisit.deleteMany()
   await prisma.repayment.deleteMany()
   await prisma.loan.deleteMany()
   await prisma.loanApplication.deleteMany()
   await prisma.document.deleteMany()
+  await prisma.lead.deleteMany()
+  await prisma.commission.deleteMany()
   await prisma.auditLog.deleteMany()
+  await prisma.officerProfile.deleteMany()
   await prisma.customerProfile.deleteMany()
   await prisma.user.deleteMany()
   await prisma.loanProduct.deleteMany()
@@ -21,11 +39,21 @@ async function main() {
   const customerUser = await prisma.user.create({
     data: { email: 'customer@example.com', name: 'Anita Sharma', role: 'customer' },
   })
-  await prisma.user.create({
+  const officerUser = await prisma.user.create({
     data: { email: 'officer@example.com', name: 'Rajeev Kumar', role: 'officer' },
   })
   await prisma.user.create({
     data: { email: 'admin@example.com', name: 'Priya Singh', role: 'admin' },
+  })
+
+  await prisma.officerProfile.create({
+    data: {
+      userId: officerUser.id,
+      employeeCode: 'TVX-FO-1042',
+      mobile: '9811122233',
+      branchName: 'Lucknow Gomti Nagar Branch',
+      assignedArea: 'Gomti Nagar & Indira Nagar, Lucknow',
+    },
   })
 
   const products = await Promise.all([
@@ -125,6 +153,51 @@ async function main() {
       employerName: 'Sharma General Store',
       monthlyIncome: 32_000,
       kycStatus: 'verified',
+      assignedOfficerId: officerUser.id,
+    },
+  })
+
+  const sureshUser = await prisma.user.create({
+    data: { email: 'suresh.yadav@example-demo.in', name: 'Suresh Yadav', role: 'customer' },
+  })
+  const sureshProfile = await prisma.customerProfile.create({
+    data: {
+      userId: sureshUser.id,
+      mobile: '9123456780',
+      dob: '1985-03-22',
+      panMasked: 'BXYPK5678L',
+      aadhaarMasked: 'XXXX XXXX 7734',
+      addressLine: '22, Indira Nagar',
+      city: 'Lucknow',
+      state: 'Uttar Pradesh',
+      pincode: '226016',
+      employmentType: 'Self-Employed',
+      employerName: 'Yadav Agro Traders',
+      monthlyIncome: 24_000,
+      kycStatus: 'pending',
+      assignedOfficerId: officerUser.id,
+    },
+  })
+
+  const meenaUser = await prisma.user.create({
+    data: { email: 'meena.devi@example-demo.in', name: 'Meena Devi', role: 'customer' },
+  })
+  const meenaProfile = await prisma.customerProfile.create({
+    data: {
+      userId: meenaUser.id,
+      mobile: '9988776655',
+      dob: '1992-11-08',
+      panMasked: 'CZTPL9012M',
+      aadhaarMasked: 'XXXX XXXX 2290',
+      addressLine: '7, Mahila Sangh Colony',
+      city: 'Lucknow',
+      state: 'Uttar Pradesh',
+      pincode: '226020',
+      employmentType: 'Self-Employed',
+      employerName: 'Devi Tailoring Self-Help Group',
+      monthlyIncome: 16_000,
+      kycStatus: 'verified',
+      assignedOfficerId: officerUser.id,
     },
   })
 
@@ -177,6 +250,54 @@ async function main() {
     },
   })
 
+  const agricultureLoanProduct = products.find((p) => p.slug === 'agriculture-loan')!
+  const groupLoanProduct = products.find((p) => p.slug === 'group-loan')!
+
+  const sureshLoan = await prisma.loan.create({
+    data: {
+      customerId: sureshProfile.id,
+      productId: agricultureLoanProduct.id,
+      principal: 1_50_000,
+      interestRate: 17,
+      tenureMonths: 18,
+      emi: 9_612,
+      startDate: new Date('2025-07-01'),
+      status: 'active',
+      paidAmount: 48_060,
+      outstandingAmount: 1_01_940,
+      nextEmiDate: new Date('2026-01-01'),
+      nextEmiAmount: 9_612,
+      repaymentProgressPercent: 32,
+    },
+  })
+  await prisma.repayment.create({
+    data: {
+      loanId: sureshLoan.id,
+      installmentNo: 6,
+      dueDate: new Date('2026-01-01'),
+      amount: 9_612,
+      status: 'due',
+    },
+  })
+
+  await prisma.loan.create({
+    data: {
+      customerId: meenaProfile.id,
+      productId: groupLoanProduct.id,
+      principal: 40_000,
+      interestRate: 21,
+      tenureMonths: 24,
+      emi: 2_072,
+      startDate: new Date('2025-04-15'),
+      status: 'active',
+      paidAmount: 16_576,
+      outstandingAmount: 23_424,
+      nextEmiDate: new Date('2025-12-15'),
+      nextEmiAmount: 2_072,
+      repaymentProgressPercent: 41,
+    },
+  })
+
   await prisma.repayment.createMany({
     data: Array.from({ length: 10 }, (_, i) => ({
       loanId: activeLoan.id,
@@ -199,7 +320,7 @@ async function main() {
     },
   })
 
-  await prisma.loanApplication.create({
+  const pendingApplication = await prisma.loanApplication.create({
     data: {
       referenceCode: 'TVX-APP-500123',
       customerId: customerProfile.id,
@@ -211,6 +332,31 @@ async function main() {
       tenureMonths: 18,
       purpose: 'Family medical expense',
       status: 'pending',
+      currentStage: 'field_verification',
+      assignedOfficerId: officerUser.id,
+    },
+  })
+  await prisma.applicationNote.create({
+    data: {
+      applicationId: pendingApplication.id,
+      officerId: officerUser.id,
+      note: 'Visited applicant at registered address. Identity and income documents look consistent with application.',
+    },
+  })
+
+  await prisma.loanApplication.create({
+    data: {
+      referenceCode: 'TVX-APP-500210',
+      customerId: sureshProfile.id,
+      productId: groupLoanProduct.id,
+      fullName: 'Suresh Yadav',
+      mobile: '9123456780',
+      requestedAmount: 60_000,
+      tenureMonths: 12,
+      purpose: 'Working capital for agri-input trading',
+      status: 'pending',
+      currentStage: 'submitted',
+      assignedOfficerId: officerUser.id,
     },
   })
 
@@ -253,6 +399,119 @@ async function main() {
     data: [
       { ticketId: ticket.id, sender: 'customer', text: 'I cannot see my updated repayment schedule after the last payment.' },
       { ticketId: ticket.id, sender: 'support', text: 'Thanks for reaching out — our team is checking this (demo reply).' },
+    ],
+  })
+
+  await prisma.lead.createMany({
+    data: [
+      {
+        assignedOfficerId: officerUser.id,
+        fullName: 'Ramesh Gupta',
+        mobile: '9811100011',
+        productId: businessLoanProduct.id,
+        requestedAmount: 2_00_000,
+        city: 'Lucknow',
+        status: 'new',
+        priority: 'high',
+        notes: 'Shop owner, interested in expanding inventory before festive season.',
+        nextFollowUpDate: daysFromNow(8),
+      },
+      {
+        assignedOfficerId: officerUser.id,
+        fullName: 'Kavita Mishra',
+        mobile: '9811100022',
+        productId: personalLoanProduct.id,
+        requestedAmount: 50_000,
+        city: 'Lucknow',
+        status: 'contacted',
+        priority: 'medium',
+        notes: 'Called on 20 Dec, asked for a callback after Jan 5.',
+        nextFollowUpDate: daysFromNow(12),
+      },
+      {
+        assignedOfficerId: officerUser.id,
+        fullName: 'Irfan Ali',
+        mobile: '9811100033',
+        productId: goldLoanProduct.id,
+        requestedAmount: 75_000,
+        city: 'Lucknow',
+        status: 'qualified',
+        priority: 'high',
+        notes: 'Has gold ornaments ready for appraisal, wants to visit branch this week.',
+        nextFollowUpDate: daysFromNow(3),
+      },
+      {
+        assignedOfficerId: officerUser.id,
+        fullName: 'Deepak Verma',
+        mobile: '9811100044',
+        productId: agricultureLoanProduct.id,
+        requestedAmount: 1_20_000,
+        city: 'Lucknow',
+        status: 'lost',
+        priority: 'low',
+        notes: 'Decided to go with another lender for lower rate.',
+        nextFollowUpDate: null,
+      },
+    ],
+  })
+
+  await prisma.fieldVisit.createMany({
+    data: [
+      {
+        officerId: officerUser.id,
+        customerId: customerProfile.id,
+        purpose: 'Field verification for pending personal loan application',
+        scheduledDate: todayAt(10, 0),
+        status: 'completed',
+        checkInAt: todayAt(10, 5),
+        checkOutAt: todayAt(10, 40),
+        gpsVerified: true,
+        notes: 'Address and documents verified. Recommended for review.',
+      },
+      {
+        officerId: officerUser.id,
+        customerId: sureshProfile.id,
+        purpose: 'KYC document collection',
+        scheduledDate: todayAt(13, 0),
+        status: 'scheduled',
+        gpsVerified: false,
+      },
+      {
+        officerId: officerUser.id,
+        customerId: meenaProfile.id,
+        purpose: 'EMI collection follow-up',
+        scheduledDate: todayAt(16, 0),
+        status: 'missed',
+        gpsVerified: false,
+        notes: 'Customer unavailable at scheduled time, rescheduling.',
+        nextFollowUpDate: daysFromNow(2),
+      },
+    ],
+  })
+
+  await prisma.commission.createMany({
+    data: [
+      {
+        officerId: officerUser.id,
+        month: '2025-10',
+        amount: 4_200,
+        status: 'paid',
+        sourceDescription: 'Business Loan disbursement — Anita Sharma',
+      },
+      {
+        officerId: officerUser.id,
+        month: '2025-11',
+        amount: 3_100,
+        status: 'approved',
+        sourceDescription: 'Agriculture Loan disbursement — Suresh Yadav',
+      },
+      {
+        officerId: officerUser.id,
+        month: '2025-12',
+        amount: 1_800,
+        status: 'pending',
+        sourceDescription: 'Group/JLG Loan disbursement — Meena Devi',
+      },
     ],
   })
 
