@@ -1,0 +1,95 @@
+import { useState, type FormEvent } from 'react'
+import { Navigate, useParams } from 'react-router-dom'
+import { Card } from '../../components/ui/Card'
+import { Badge } from '../../components/ui/Badge'
+import { Button } from '../../components/ui/Button'
+import { ButtonLink } from '../../components/ui/ButtonLink'
+import { Textarea } from '../../components/ui/FormField'
+import { formatDate } from '../../utils/format'
+import { statusToVariant, formatStatusLabel } from '../../utils/statusBadge'
+import { useSupportTickets } from '../../hooks/useSupportTickets'
+import { useToast } from '../../context/ToastContext'
+import { cn } from '../../utils/cn'
+
+export function SupportTicketDetailPage() {
+  const { id } = useParams<{ id: string }>()
+  const { getTicketById, addReply } = useSupportTickets()
+  const [reply, setReply] = useState('')
+  const [error, setError] = useState('')
+  const { showToast } = useToast()
+
+  const ticket = id ? getTicketById(id) : undefined
+
+  if (!ticket) {
+    return <Navigate to="/customer/support" replace />
+  }
+
+  const handleSubmit = (event: FormEvent) => {
+    event.preventDefault()
+    if (!reply.trim()) {
+      setError('Please enter a message before sending.')
+      return
+    }
+    addReply(ticket.id, reply.trim())
+    setReply('')
+    setError('')
+    showToast('Reply sent (demo). Our team would respond shortly.', 'success')
+  }
+
+  return (
+    <div className="flex flex-col gap-6">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <p className="text-xs text-charcoal-500">{ticket.id}</p>
+          <h2 className="mt-0.5 font-heading text-xl font-bold text-charcoal-900">
+            {ticket.subject}
+          </h2>
+          <p className="mt-1 text-xs text-charcoal-500">
+            {ticket.category} • Priority: {formatStatusLabel(ticket.priority)} • Raised{' '}
+            {formatDate(ticket.createdAt)}
+          </p>
+        </div>
+        <Badge variant={statusToVariant(ticket.status)}>{formatStatusLabel(ticket.status)}</Badge>
+      </div>
+
+      <Card>
+        <h3 className="font-heading text-base font-semibold text-charcoal-900">Conversation</h3>
+        <div className="mt-4 flex flex-col gap-3">
+          {ticket.messages.map((message, index) => (
+            <div
+              key={index}
+              className={cn(
+                'max-w-[85%] rounded-xl p-3 text-sm',
+                message.from === 'customer'
+                  ? 'self-end bg-primary-50 text-charcoal-900'
+                  : 'self-start bg-ivory-100 text-charcoal-900',
+              )}
+            >
+              <p>{message.text}</p>
+              <p className="mt-1 text-[11px] text-charcoal-500">
+                {message.from === 'customer' ? 'You' : 'Support Team'} • {formatDate(message.date)}
+              </p>
+            </div>
+          ))}
+        </div>
+
+        <form className="mt-5 flex flex-col gap-3" onSubmit={handleSubmit} noValidate>
+          <Textarea
+            id="ticket-reply"
+            label="Add a reply"
+            value={reply}
+            onChange={(e) => setReply(e.target.value)}
+            error={error}
+          />
+          <Button type="submit" className="self-start">
+            Send Reply
+          </Button>
+        </form>
+      </Card>
+
+      <ButtonLink to="/customer/support" variant="outline" className="self-start">
+        Back to Support
+      </ButtonLink>
+    </div>
+  )
+}

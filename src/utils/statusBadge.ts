@@ -1,0 +1,29 @@
+import type { BadgeVariant } from '../components/ui/Badge'
+
+const statusVariantMap: Record<string, BadgeVariant> = {
+  active: 'success',
+  closed: 'neutral',
+  pending: 'pending',
+  verified: 'success',
+  rejected: 'danger',
+  open: 'info',
+  'in-progress': 'pending',
+  resolved: 'success',
+  paid: 'success',
+  due: 'warning',
+  upcoming: 'neutral',
+  completed: 'success',
+  read: 'neutral',
+  unread: 'info',
+}
+
+export function statusToVariant(status: string): BadgeVariant {
+  return statusVariantMap[status] ?? 'neutral'
+}
+
+export function formatStatusLabel(status: string): string {
+  return status
+    .split('-')
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join(' ')
+}
