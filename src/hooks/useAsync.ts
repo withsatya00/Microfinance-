@@ -14,9 +14,31 @@ interface AsyncState<T> {
   error: ApiClientError | null
 }
 
+function depsKey(deps: unknown[]): string {
+  try {
+    return JSON.stringify(deps)
+  } catch {
+    return String(deps.length)
+  }
+}
+
 export function useAsync<T>(fetcher: () => Promise<T>, deps: unknown[]): UseAsyncState<T> {
   const [state, setState] = useState<AsyncState<T>>({ data: null, loading: true, error: null })
   const [attempt, setAttempt] = useState(0)
+
+  // When the caller's deps change (e.g. a route param like a product slug),
+  // reset to a loading state immediately during render so stale data from the
+  // previous deps is never shown while the new fetch is in flight. This is
+  // React's documented "storing information from previous renders" pattern —
+  // comparing against state (not a ref) during render, calling setState
+  // conditionally. It is not an effect, so it does not trigger the
+  // set-state-in-effect lint rule, and it avoids touching refs during render.
+  const key = depsKey(deps)
+  const [prevKey, setPrevKey] = useState(key)
+  if (prevKey !== key) {
+    setPrevKey(key)
+    setState({ data: null, loading: true, error: null })
+  }
 
   useEffect(() => {
     let cancelled = false
@@ -38,7 +60,7 @@ export function useAsync<T>(fetcher: () => Promise<T>, deps: unknown[]): UseAsyn
       cancelled = true
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [attempt, ...deps])
+  }, [attempt, key])
 
   const retry = () => {
     setState((s) => ({ ...s, loading: true, error: null }))
