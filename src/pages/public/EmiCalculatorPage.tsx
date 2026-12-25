@@ -1,9 +1,10 @@
 import { useState, type FormEvent } from 'react'
-import { AlertTriangle, Calculator, Info } from 'lucide-react'
+import { AlertTriangle, Calculator, Info, TrendingDown } from 'lucide-react'
 import { PageHeader } from '../../components/layout/PageHeader'
 import { Card } from '../../components/ui/Card'
 import { Input } from '../../components/ui/FormField'
 import { Button } from '../../components/ui/Button'
+import { Reveal } from '../../components/ui/Reveal'
 import { formatCurrencyINR } from '../../utils/format'
 import { EMI_LIMITS } from '../../utils/constants'
 import { publicApi, type EmiCalculatorResult } from '../../lib/publicApi'
@@ -21,6 +22,13 @@ interface FormErrors {
   tenure?: string
 }
 
+interface AmortizationRow {
+  label: string
+  principalPortion: number
+  interestPortion: number
+  balance: number
+}
+
 const initialForm: FormState = { principal: '500000', rate: '18', tenure: '24' }
 
 const backendFieldMap: Record<string, keyof FormErrors> = {
@@ -29,10 +37,55 @@ const backendFieldMap: Record<string, keyof FormErrors> = {
   tenureMonths: 'tenure',
 }
 
+/** Illustrative-only amortization preview computed client-side for display —
+ * not a substitute for the authoritative EMI result returned by the API. */
+function buildAmortizationPreview(
+  principal: number,
+  annualRatePercent: number,
+  tenureMonths: number,
+  emi: number,
+): AmortizationRow[] {
+  const monthlyRate = annualRatePercent / 12 / 100
+  const checkpoints = new Set([
+    1,
+    Math.max(1, Math.round(tenureMonths / 2)),
+    tenureMonths,
+  ])
+  const rows: AmortizationRow[] = []
+  let balance = principal
+
+  for (let month = 1; month <= tenureMonths; month++) {
+    const interestPortion = balance * monthlyRate
+    const principalPortion = Math.min(balance, emi - interestPortion)
+    balance = Math.max(0, balance - principalPortion)
+
+    if (checkpoints.has(month)) {
+      rows.push({
+        label:
+          month === 1
+            ? 'Installment 1'
+            : month === tenureMonths
+              ? `Installment ${month} (final)`
+              : `Installment ${month} (midpoint)`,
+        principalPortion,
+        interestPortion,
+        balance,
+      })
+    }
+  }
+
+  return rows
+}
+
 export function EmiCalculatorPage() {
   const [form, setForm] = useState<FormState>(initialForm)
   const [errors, setErrors] = useState<FormErrors>({})
   const [result, setResult] = useState<EmiCalculatorResult | null>(null)
+  const [submittedValues, setSubmittedValues] = useState<{
+    principal: number
+    rate: number
+    tenure: number
+  } | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [networkError, setNetworkError] = useState<ApiClientError | null>(null)
 
@@ -85,6 +138,7 @@ export function EmiCalculatorPage() {
     const { values } = validate()
     if (!values) {
       setResult(null)
+      setSubmittedValues(null)
       return
     }
 
@@ -96,9 +150,15 @@ export function EmiCalculatorPage() {
         tenureMonths: values.tenure,
       })
       setResult(calculated)
+      setSubmittedValues(values)
     } catch (error) {
       setResult(null)
-      if (error instanceof ApiClientError && error.kind === 'validation' && error.fields) {
+      setSubmittedValues(null)
+      if (
+        error instanceof ApiClientError &&
+        error.kind === 'validation' &&
+        error.fields
+      ) {
         const nextErrors: FormErrors = {}
         for (const [field, message] of Object.entries(error.fields)) {
           const key = backendFieldMap[field]
@@ -117,8 +177,19 @@ export function EmiCalculatorPage() {
     setForm(initialForm)
     setErrors({})
     setResult(null)
+    setSubmittedValues(null)
     setNetworkError(null)
   }
+
+  const amortizationRows =
+    result && submittedValues
+      ? buildAmortizationPreview(
+          submittedValues.principal,
+          submittedValues.rate,
+          submittedValues.tenure,
+          result.emi,
+        )
+      : []
 
   return (
     <div>
@@ -130,77 +201,95 @@ export function EmiCalculatorPage() {
 
       <section className="mx-auto max-w-5xl px-4 py-12 sm:px-6 lg:px-8">
         <div className="grid grid-cols-1 gap-8 lg:grid-cols-2">
-          <Card>
-            <div className="flex items-center gap-2">
-              <Calculator className="size-5 text-primary-700" aria-hidden="true" />
-              <h2 className="font-heading text-lg font-semibold text-charcoal-900">
-                Loan Details
-              </h2>
-            </div>
-
-            <form className="mt-5 flex flex-col gap-4" onSubmit={handleSubmit} noValidate>
-              <Input
-                id="emi-principal"
-                label="Loan Amount (₹)"
-                required
-                inputMode="decimal"
-                value={form.principal}
-                onChange={(event) =>
-                  setForm((f) => ({ ...f, principal: event.target.value }))
-                }
-                error={errors.principal}
-                hint={`Between ${formatCurrencyINR(EMI_LIMITS.principal.min)} and ${formatCurrencyINR(EMI_LIMITS.principal.max)}`}
-              />
-              <Input
-                id="emi-rate"
-                label="Annual Interest Rate (%)"
-                required
-                inputMode="decimal"
-                value={form.rate}
-                onChange={(event) => setForm((f) => ({ ...f, rate: event.target.value }))}
-                error={errors.rate}
-                hint="Indicative rate for illustration purposes"
-              />
-              <Input
-                id="emi-tenure"
-                label="Tenure (months)"
-                required
-                inputMode="numeric"
-                value={form.tenure}
-                onChange={(event) =>
-                  setForm((f) => ({ ...f, tenure: event.target.value }))
-                }
-                error={errors.tenure}
-                hint={`Between ${EMI_LIMITS.tenureMonths.min} and ${EMI_LIMITS.tenureMonths.max} months`}
-              />
-
-              <div className="mt-1 flex gap-3">
-                <Button type="submit" loading={isSubmitting} className="flex-1">
-                  {isSubmitting ? 'Calculating…' : 'Calculate EMI'}
-                </Button>
-                <Button type="button" variant="outline" onClick={handleReset} disabled={isSubmitting}>
-                  Reset
-                </Button>
+          <Reveal>
+            <Card>
+              <div className="flex items-center gap-2">
+                <Calculator className="size-5 text-primary-700" aria-hidden="true" />
+                <h2 className="font-heading text-lg font-semibold text-charcoal-900">
+                  Loan Details
+                </h2>
               </div>
-            </form>
-          </Card>
 
-          <div className="flex flex-col gap-5">
+              <form
+                className="mt-5 flex flex-col gap-4"
+                onSubmit={handleSubmit}
+                noValidate
+              >
+                <Input
+                  id="emi-principal"
+                  label="Loan Amount (₹)"
+                  required
+                  inputMode="decimal"
+                  value={form.principal}
+                  onChange={(event) =>
+                    setForm((f) => ({ ...f, principal: event.target.value }))
+                  }
+                  error={errors.principal}
+                  hint={`Between ${formatCurrencyINR(EMI_LIMITS.principal.min)} and ${formatCurrencyINR(EMI_LIMITS.principal.max)}`}
+                />
+                <Input
+                  id="emi-rate"
+                  label="Annual Interest Rate (%)"
+                  required
+                  inputMode="decimal"
+                  value={form.rate}
+                  onChange={(event) =>
+                    setForm((f) => ({ ...f, rate: event.target.value }))
+                  }
+                  error={errors.rate}
+                  hint="Indicative rate for illustration purposes"
+                />
+                <Input
+                  id="emi-tenure"
+                  label="Tenure (months)"
+                  required
+                  inputMode="numeric"
+                  value={form.tenure}
+                  onChange={(event) =>
+                    setForm((f) => ({ ...f, tenure: event.target.value }))
+                  }
+                  error={errors.tenure}
+                  hint={`Between ${EMI_LIMITS.tenureMonths.min} and ${EMI_LIMITS.tenureMonths.max} months`}
+                />
+
+                <div className="mt-1 flex gap-3">
+                  <Button type="submit" loading={isSubmitting} className="flex-1">
+                    {isSubmitting ? 'Calculating…' : 'Calculate EMI'}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={handleReset}
+                    disabled={isSubmitting}
+                  >
+                    Reset
+                  </Button>
+                </div>
+              </form>
+            </Card>
+          </Reveal>
+
+          <Reveal delayMs={80} className="flex flex-col gap-5">
             {networkError && (
               <Card className="border-danger/30 bg-danger-bg">
                 <div className="flex items-start gap-2">
-                  <AlertTriangle className="mt-0.5 size-5 shrink-0 text-danger" aria-hidden="true" />
+                  <AlertTriangle
+                    className="mt-0.5 size-5 shrink-0 text-danger"
+                    aria-hidden="true"
+                  />
                   <div>
                     <h3 className="font-heading text-sm font-semibold text-danger">
                       Could not calculate EMI
                     </h3>
-                    <p className="mt-1 text-sm text-charcoal-700">{networkError.message}</p>
+                    <p className="mt-1 text-sm text-charcoal-700">
+                      {networkError.message}
+                    </p>
                   </div>
                 </div>
               </Card>
             )}
             {result ? (
-              <Card className="bg-primary-900 text-white">
+              <Card variant="dark">
                 <p className="text-sm text-primary-100">Estimated Monthly EMI</p>
                 <p className="mt-1 font-heading text-3xl font-extrabold">
                   {formatCurrencyINR(result.emi)}
@@ -246,6 +335,40 @@ export function EmiCalculatorPage() {
               </Card>
             )}
 
+            {amortizationRows.length > 0 && (
+              <Card>
+                <div className="flex items-center gap-2">
+                  <TrendingDown className="size-4 text-primary-700" aria-hidden="true" />
+                  <h3 className="font-heading text-sm font-semibold text-charcoal-900">
+                    Amortization Preview
+                  </h3>
+                </div>
+                <div className="mt-3 flex flex-col divide-y divide-charcoal-100">
+                  {amortizationRows.map((row) => (
+                    <div
+                      key={row.label}
+                      className="flex items-center justify-between py-2.5 text-xs"
+                    >
+                      <span className="text-charcoal-500">{row.label}</span>
+                      <span className="text-right">
+                        <span className="text-charcoal-700">
+                          Principal {formatCurrencyINR(row.principalPortion)}
+                        </span>
+                        <span className="mx-1 text-charcoal-300">•</span>
+                        <span className="text-gold-600">
+                          Interest {formatCurrencyINR(row.interestPortion)}
+                        </span>
+                      </span>
+                    </div>
+                  ))}
+                </div>
+                <p className="mt-2 text-[11px] text-charcoal-300">
+                  Shows how the principal/interest split shifts over your loan's tenure
+                  (illustrative, reducing-balance method).
+                </p>
+              </Card>
+            )}
+
             <div className="flex items-start gap-2 rounded-xl bg-ivory-200 p-4 text-xs text-charcoal-500">
               <Info
                 className="mt-0.5 size-4 shrink-0 text-charcoal-500"
@@ -257,7 +380,7 @@ export function EmiCalculatorPage() {
                 terms, and may vary from the figures shown here.
               </p>
             </div>
-          </div>
+          </Reveal>
         </div>
       </section>
     </div>

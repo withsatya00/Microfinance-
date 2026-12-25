@@ -31,6 +31,8 @@ export interface EligibilityInput {
   monthlyObligations: number
   age: number
   requestedAmount: number
+  /** Product-specific override for the global default FOIR ceiling — Phase 12.2's configurable eligibility rule. Omit to use the global default exactly as before. */
+  maxFoirPercentOverride?: number | null
 }
 
 export interface EligibilityResult {
@@ -51,6 +53,7 @@ export function checkEligibility({
   monthlyObligations,
   age,
   requestedAmount,
+  maxFoirPercentOverride,
 }: EligibilityInput): EligibilityResult {
   const reasons: string[] = []
 
@@ -60,7 +63,8 @@ export function checkEligibility({
     )
   }
 
-  const availableForEmi = Math.max(0, monthlyIncome * (MAX_FOIR_PERCENT / 100) - monthlyObligations)
+  const effectiveMaxFoirPercent = maxFoirPercentOverride ?? MAX_FOIR_PERCENT
+  const availableForEmi = Math.max(0, monthlyIncome * (effectiveMaxFoirPercent / 100) - monthlyObligations)
 
   const monthlyRate = INDICATIVE_ANNUAL_RATE / 12 / 100
   const factor = Math.pow(1 + monthlyRate, INDICATIVE_TENURE_MONTHS)

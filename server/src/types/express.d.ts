@@ -9,6 +9,12 @@ declare global {
         email: string
         role: DemoRole
       }
+      // Populated only when demoUser.role === 'admin' (see middleware/adminAuth.ts).
+      adminProfile?: {
+        adminRole: string
+        branchId: string | null
+        isActive: boolean
+      }
     }
   }
 }

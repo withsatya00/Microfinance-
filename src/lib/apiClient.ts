@@ -84,8 +84,39 @@ async function request<T>(method: 'GET' | 'POST' | 'PATCH', path: string, body?:
   return envelope.data
 }
 
+async function getBlob(path: string): Promise<Blob> {
+  const token = getStoredToken()
+  let response: Response
+  try {
+    response = await fetch(`${API_BASE_URL}${path}`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    })
+  } catch {
+    throw new ApiClientError(
+      'network',
+      0,
+      'NETWORK_ERROR',
+      'Unable to reach the server. Please check your connection and try again.',
+    )
+  }
+
+  if (!response.ok) {
+    let message = 'Could not download this file.'
+    try {
+      const parsed = (await response.json()) as ApiEnvelope<unknown>
+      if (parsed.success === false) message = parsed.error.message
+    } catch {
+      // response body wasn't JSON (e.g. a PDF/CSV stream on success, or an empty error body)
+    }
+    throw new ApiClientError(statusToKind(response.status), response.status, 'DOWNLOAD_FAILED', message)
+  }
+
+  return response.blob()
+}
+
 export const apiClient = {
   get: <T>(path: string) => request<T>('GET', path),
   post: <T>(path: string, body?: unknown) => request<T>('POST', path, body),
   patch: <T>(path: string, body?: unknown) => request<T>('PATCH', path, body),
+  getBlob,
 }

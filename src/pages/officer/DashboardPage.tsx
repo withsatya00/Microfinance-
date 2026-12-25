@@ -1,15 +1,18 @@
 import {
   CalendarCheck,
+  CheckSquare,
   FileCheck,
   IndianRupee,
   MapPin,
   ShieldCheck,
+  Target,
   Users,
   Wallet,
 } from 'lucide-react'
 import { Card } from '../../components/ui/Card'
 import { Badge } from '../../components/ui/Badge'
 import { ButtonLink } from '../../components/ui/ButtonLink'
+import { ProgressBar } from '../../components/ui/ProgressBar'
 import { StatCard } from '../../components/ui/StatCard'
 import { SkeletonCard } from '../../components/ui/Skeleton'
 import { ApiErrorState } from '../../components/ui/ApiErrorState'
@@ -158,6 +161,67 @@ export function DashboardPage() {
                 </li>
               ))}
             </ul>
+          )}
+        </Card>
+      </div>
+
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <Card>
+          <div className="flex items-center justify-between">
+            <h3 className="flex items-center gap-2 font-heading text-base font-semibold text-charcoal-900">
+              <CheckSquare className="size-4 text-primary-700" aria-hidden="true" />
+              Open Tasks ({data.openTasksCount})
+            </h3>
+            <ButtonLink to="/officer/tasks" variant="ghost" size="sm">
+              View all →
+            </ButtonLink>
+          </div>
+          {data.openTasks.length === 0 ? (
+            <p className="mt-3 text-sm text-charcoal-500">No open tasks. You're all caught up.</p>
+          ) : (
+            <ul className="mt-4 flex flex-col gap-3">
+              {data.openTasks.map((task) => (
+                <li key={task.id} className="flex items-start justify-between gap-3 text-sm">
+                  <div>
+                    <p className="font-medium text-charcoal-900">{task.title}</p>
+                    {task.dueDate && <p className="text-xs text-charcoal-500">Due {formatDate(task.dueDate)}</p>}
+                  </div>
+                  <Badge variant={task.priority === 'high' ? 'danger' : 'neutral'}>
+                    {formatStatusLabel(task.priority)}
+                  </Badge>
+                </li>
+              ))}
+            </ul>
+          )}
+          {!data.hasSubmittedTodayReport && (
+            <ButtonLink to="/officer/work-reports" variant="outline" size="sm" className="mt-4 w-full justify-center">
+              Submit Today's Work Report
+            </ButtonLink>
+          )}
+        </Card>
+
+        <Card>
+          <div className="flex items-center justify-between">
+            <h3 className="flex items-center gap-2 font-heading text-base font-semibold text-charcoal-900">
+              <Target className="size-4 text-primary-700" aria-hidden="true" />
+              Monthly Targets
+            </h3>
+            <ButtonLink to="/officer/performance" variant="ghost" size="sm">
+              Details →
+            </ButtonLink>
+          </div>
+          {data.targets.length === 0 ? (
+            <p className="mt-3 text-sm text-charcoal-500">No targets configured for this period yet.</p>
+          ) : (
+            <div className="mt-4 flex flex-col gap-4">
+              {data.targets.map((target) => (
+                <ProgressBar
+                  key={target.id}
+                  percent={target.progressPercent ?? 0}
+                  label={`${formatStatusLabel(target.metric)} — ${target.actualValue ?? 0} / ${target.targetValue}`}
+                />
+              ))}
+            </div>
           )}
         </Card>
       </div>

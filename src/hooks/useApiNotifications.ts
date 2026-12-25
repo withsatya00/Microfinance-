@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react'
 import { ApiClientError } from '../lib/apiTypes'
 import { customerApi, type ApiNotification } from '../lib/customerApi'
+import { createCommunicationApi, subscribeToNotificationStream } from '../lib/communicationApi'
+
+const communicationApi = createCommunicationApi('customer')
 
 export function useApiNotifications() {
   const [items, setItems] = useState<ApiNotification[]>([])
@@ -39,6 +42,16 @@ export function useApiNotifications() {
     setError(null)
     setAttempt((a) => a + 1)
   }
+
+  // Live updates: a new automation/business-event message for this customer
+  // re-fetches the list. Falls back to whatever triggered the initial load
+  // if SSE is unavailable — no polling loop is added here.
+  useEffect(() => {
+    const unsubscribe = subscribeToNotificationStream(communicationApi.streamUrl(), () => {
+      customerApi.listNotifications().then(setItems).catch(() => undefined)
+    })
+    return unsubscribe
+  }, [])
 
   const markAsRead = async (id: string) => {
     const updated = await customerApi.markNotificationRead(id)

@@ -3,6 +3,7 @@ import { DemoBanner } from '../components/layout/DemoBanner'
 import { Navbar } from '../components/layout/Navbar'
 import { Footer } from '../components/layout/Footer'
 import { ToastContainer } from '../components/ui/Toast'
+import { ChatWidget } from '../components/chat/ChatWidget'
 
 export function PublicLayout() {
   return (
@@ -14,6 +15,7 @@ export function PublicLayout() {
       </main>
       <Footer />
       <ToastContainer />
+      <ChatWidget scope="public" title="TechvUnex Assistant" />
     </div>
   )
 }

@@ -16,6 +16,51 @@ datasource db {
 // DocumentStatus: verified | pending | rejected
 // TicketStatus: open | in_progress | resolved
 // TicketPriority: low | medium | high
+//
+// LoanApplication.status (coarse): pending | approved | rejected | disbursed
+// LoanApplication.currentStage (fine-grained, enforced via STAGE_TRANSITIONS in
+// src/services/loanLifecycle.ts): submitted | kyc_verification |
+// credit_assessment | field_verification | recommended_for_review |
+// returned_to_customer | approved | agreement_pending | agreement_signed |
+// disbursed | rejected
+// LoanAgreement.status: pending_signature | signed | declined
+// LoanTimelineEvent.eventType: submitted | document_uploaded |
+// document_verified | document_rejected | eligibility_checked |
+// field_verification_note | recommended | returned | approved | rejected |
+// agreement_generated | agreement_signed | disbursed | repayment_received |
+// loan_closed | noc_issued
+//
+// Phase 7 — Group Lending & Centre Management:
+// Centre.status: active | inactive
+// Group.type: JLG | SHG
+// Group.status: forming | active | inactive | closed
+// GroupMember.role: leader | member
+// GroupMember.status: pending | active | rejected | exited
+// CentreMeeting.status: scheduled | completed | cancelled
+//
+// Phase 8 — Advanced Collection & Repayment Management:
+// Repayment.status: due | partial | paid (unchanged values extended with "partial")
+// Payment.mode: cash | upi | bank_transfer
+// Payment.type: full | partial | advance
+// Payment.status: recorded | reversed
+// Payment.recordedByRole: customer | officer
+// LateCharge.status: applied | waived
+// PromiseToPay.status: pending | kept | broken | cancelled
+// CashDeposit.status: pending | submitted | reconciled | discrepancy
+//
+// Phase 9 — Advanced Field Officer & DSA Partner Management:
+// Role (extended): customer | officer | admin | dsa
+// Task.priority: low | medium | high
+// Task.status: pending | completed | cancelled
+// Task.relatedType: lead | visit | application | customer
+// Lead.source: officer | dsa
+// FieldVisit.surveyType: household | business
+// DsaPartnerProfile.status: pending | approved | rejected
+// CommissionRule.earnerType: officer | dsa
+// CommissionRule.calcType: fixed | percentage
+// CommissionRule.status: active | inactive
+// Commission.status (extended): pending | approved | payable | paid | reversed
+// Commission.eligibilityEvent: disbursement (default; extensible)
 
 model User {
   id        String   @id @default(cuid())
@@ -24,15 +69,48 @@ model User {
   role      String
   createdAt DateTime @default(now())
 
-  customerProfile  CustomerProfile?
-  officerProfile   OfficerProfile?
-  auditLogs        AuditLog[]
-  assignedCustomers CustomerProfile[]  @relation("OfficerCustomers")
-  assignedApplications LoanApplication[] @relation("OfficerApplications")
-  applicationNotes ApplicationNote[]
-  leads            Lead[]
-  fieldVisits      FieldVisit[]
-  commissions      Commission[]
+  customerProfile          CustomerProfile?
+  officerProfile           OfficerProfile?
+  dsaPartnerProfile        DsaPartnerProfile?
+  auditLogs                AuditLog[]
+  assignedCustomers        CustomerProfile[]   @relation("OfficerCustomers")
+  assignedApplications     LoanApplication[]   @relation("OfficerApplications")
+  applicationNotes         ApplicationNote[]
+  leads                    Lead[]
+  fieldVisits              FieldVisit[]
+  commissions              Commission[]
+  applicationDecisions     LoanApplication[]   @relation("ApplicationDecisions")
+  documentVerifications    Document[]          @relation("DocumentVerifications")
+  loansDisbursed           Loan[]              @relation("LoanDisbursements")
+  timelineEvents           LoanTimelineEvent[] @relation("TimelineActor")
+  assignedCentres          Centre[]            @relation("OfficerCentres")
+  assignedGroups           Group[]             @relation("OfficerGroups")
+  groupMemberVerifications GroupMember[]       @relation("GroupMemberVerifications")
+  conductedMeetings        CentreMeeting[]     @relation("OfficerMeetings")
+  paymentsRecorded         Payment[]           @relation("PaymentsRecorded")
+  tasks                    Task[]
+  tasksAssignedByAdmin     Task[]              @relation("TasksAssignedByAdmin")
+  dailyWorkReports         DailyWorkReport[]
+  targetsAssigned          Target[]            @relation("TargetOfficer")
+  targetsCreated           Target[]            @relation("TargetCreatedBy")
+  dsaPartnersApproved      DsaPartnerProfile[] @relation("DsaPartnersApproved")
+  commissionRulesCreated   CommissionRule[]    @relation("CommissionRulesCreated")
+  commissionsApproved      Commission[]        @relation("CommissionsApproved")
+  commissionsPaidOut       Commission[]        @relation("CommissionsPaidOut")
+  commissionsReversed      Commission[]        @relation("CommissionsReversed")
+  officerNotifications     Notification[]      @relation("OfficerNotifications")
+  chatSessions             ChatSession[]
+  paymentsReversed         Payment[]           @relation("PaymentsReversed")
+  lateChargesApplied       LateCharge[]        @relation("LateChargesApplied")
+  lateChargesWaived        LateCharge[]        @relation("LateChargesWaived")
+  promisesToPay            PromiseToPay[]      @relation("PromiseOfficer")
+  cashDeposits             CashDeposit[]       @relation("CashDepositOfficer")
+  cashDepositsReconciled   CashDeposit[]       @relation("CashDepositReconciler")
+  templatesUpdated         MessageTemplate[]   @relation("TemplatesUpdatedBy")
+  communicationPreference  CommunicationPreference? @relation("OfficerCommPreference")
+  outboxMessages           MessageOutbox[]     @relation("OfficerMessages")
+  adminProfile             AdminProfile?
+  loanProductsUpdated      LoanProduct[]       @relation("LoanProductsUpdatedBy")
 }
 
 model CustomerProfile {
@@ -54,12 +132,50 @@ model CustomerProfile {
   assignedOfficerId String?
   assignedOfficer   User?   @relation("OfficerCustomers", fields: [assignedOfficerId], references: [id])
 
-  loanApplications LoanApplication[]
-  loans            Loan[]
-  documents        Document[]
-  supportTickets   SupportTicket[]
-  notifications    Notification[]
-  fieldVisits      FieldVisit[]
+  loanApplications  LoanApplication[]
+  loans             Loan[]
+  documents         Document[]
+  supportTickets    SupportTicket[]
+  notifications     Notification[]
+  fieldVisits       FieldVisit[]
+  timelineEvents    LoanTimelineEvent[]
+  groupMemberships  GroupMember[]
+  meetingAttendance MeetingAttendance[]
+  communicationPreference CommunicationPreference?
+  outboxMessages    MessageOutbox[]
+}
+
+model LoanAgreement {
+  id            String          @id @default(cuid())
+  applicationId String          @unique
+  application   LoanApplication @relation(fields: [applicationId], references: [id])
+  principal     Float
+  interestRate  Float
+  tenureMonths  Int
+  emi           Float
+  termsVersion  String          @default("v1")
+  status        String          @default("pending_signature")
+  signedAt      DateTime?
+  signedName    String?
+  declinedAt    DateTime?
+  createdAt     DateTime        @default(now())
+}
+
+model LoanTimelineEvent {
+  id            String           @id @default(cuid())
+  applicationId String?
+  application   LoanApplication? @relation(fields: [applicationId], references: [id])
+  loanId        String?
+  loan          Loan?            @relation(fields: [loanId], references: [id])
+  customerId    String?
+  customer      CustomerProfile? @relation(fields: [customerId], references: [id])
+  actorId       String?
+  actor         User?            @relation("TimelineActor", fields: [actorId], references: [id])
+  actorRole     String?
+  eventType     String
+  title         String
+  description   String?
+  createdAt     DateTime         @default(now())
 }
 
 model LoanProduct {
@@ -75,33 +191,85 @@ model LoanProduct {
   indicativeRateMin Float
   indicativeRateMax Float
 
+  // Configurable, product-level late-charge policy. Both null/0 by default —
+  // no late charge is ever applied automatically from these alone; they only
+  // seed the suggested amount an officer sees when manually assessing a
+  // charge (see LateCharge below and src/services/collections.ts).
+  lateChargeRatePercent Float? // % of the overdue installment amount
+  lateChargeGraceDays   Int    @default(3)
+
+  // ---------- Phase 12.2: admin product management ----------
+  // `version` increments on every edit — purely a traceability marker.
+  // Nothing here is ever re-read at approval/disbursement time: LoanAgreement
+  // already snapshots principal/interestRate/tenureMonths/emi at approval,
+  // so editing a product can never alter an existing loan contract.
+  version              Int     @default(1)
+  isActive             Boolean @default(true)
+  repaymentFrequency   String  @default("monthly") // monthly | weekly
+  processingFeePercent Float? // % of principal, informational — not auto-applied anywhere
+  maxFoirPercent       Int? // overrides the global default FOIR ceiling used by checkEligibility() for this product only
+  updatedById          String?
+  updatedBy            User?   @relation("LoanProductsUpdatedBy", fields: [updatedById], references: [id])
+
   loanApplications LoanApplication[]
   loans            Loan[]
   leads            Lead[]
+  commissionRules  CommissionRule[]
 }
 
 model LoanApplication {
-  id                  String           @id @default(cuid())
-  referenceCode       String           @unique
-  customerId          String?
-  customer            CustomerProfile? @relation(fields: [customerId], references: [id])
-  productId           String
-  product             LoanProduct      @relation(fields: [productId], references: [id])
-  fullName            String
-  mobile              String
-  email               String?
-  requestedAmount     Float
-  tenureMonths        Int
-  purpose             String
-  status              String           @default("pending")
-  currentStage        String           @default("submitted")
-  assignedOfficerId   String?
-  assignedOfficer     User?            @relation("OfficerApplications", fields: [assignedOfficerId], references: [id])
+  id                   String           @id @default(cuid())
+  referenceCode        String           @unique
+  customerId           String?
+  customer             CustomerProfile? @relation(fields: [customerId], references: [id])
+  productId            String
+  product              LoanProduct      @relation(fields: [productId], references: [id])
+  fullName             String
+  mobile               String
+  email                String?
+  requestedAmount      Float
+  tenureMonths         Int
+  purpose              String
+  status               String           @default("pending")
+  currentStage         String           @default("submitted")
+  assignedOfficerId    String?
+  assignedOfficer      User?            @relation("OfficerApplications", fields: [assignedOfficerId], references: [id])
   recommendationStatus String?
   recommendationReason String?
-  createdAt           DateTime         @default(now())
+  // Snapshot of LoanProduct.version at submission time — purely a display/
+  // traceability marker; the actual financial terms that matter are always
+  // the ones frozen onto LoanAgreement at approval, never re-read from here.
+  productVersionAtSubmission Int?
 
-  notes ApplicationNote[]
+  eligibilityChecked   Boolean  @default(false)
+  eligibleAtAssessment Boolean?
+  estimatedMaxLoan     Float?
+  foirPercent          Int?
+
+  decisionById         String?
+  decisionBy           User?     @relation("ApplicationDecisions", fields: [decisionById], references: [id])
+  decisionAt           DateTime?
+  decisionReason       String?
+  approvedAmount       Float?
+  approvedTenureMonths Int?
+  approvedRate         Float?
+
+  groupId String?
+  group   Group?  @relation(fields: [groupId], references: [id])
+
+  // Phase 9: DSA referral attribution, carried forward from the originating
+  // Lead (if any) so commission eligibility can be traced at disbursement.
+  referredByPartnerId String?
+  referredByPartner   DsaPartnerProfile? @relation("ApplicationReferredByPartner", fields: [referredByPartnerId], references: [id])
+  originatingLead      Lead?
+
+  createdAt DateTime @default(now())
+
+  notes          ApplicationNote[]
+  agreement      LoanAgreement?
+  loan           Loan?
+  timelineEvents LoanTimelineEvent[]
+  commissions    Commission[]
 }
 
 model ApplicationNote {
@@ -115,24 +283,48 @@ model ApplicationNote {
 }
 
 model Loan {
-  id                       String          @id @default(cuid())
+  id                       String           @id @default(cuid())
   customerId               String
-  customer                 CustomerProfile @relation(fields: [customerId], references: [id])
+  customer                 CustomerProfile  @relation(fields: [customerId], references: [id])
   productId                String
-  product                   LoanProduct     @relation(fields: [productId], references: [id])
+  product                  LoanProduct      @relation(fields: [productId], references: [id])
+  applicationId            String?          @unique
+  application              LoanApplication? @relation(fields: [applicationId], references: [id])
   principal                Float
   interestRate             Float
-  tenureMonths              Int
-  emi                       Float
-  startDate                 DateTime?
-  status                    String          @default("active")
-  paidAmount                Float           @default(0)
-  outstandingAmount         Float           @default(0)
-  nextEmiDate               DateTime?
-  nextEmiAmount             Float?
-  repaymentProgressPercent  Int             @default(0)
+  tenureMonths             Int
+  emi                      Float
+  startDate                DateTime?
+  status                   String           @default("active")
+  paidAmount               Float            @default(0)
+  outstandingAmount        Float            @default(0)
+  nextEmiDate              DateTime?
+  nextEmiAmount            Float?
+  repaymentProgressPercent Int              @default(0)
 
-  repayments Repayment[]
+  disbursedAt      DateTime?
+  disbursedById    String?
+  disbursedBy      User?     @relation("LoanDisbursements", fields: [disbursedById], references: [id])
+  closedAt         DateTime?
+  nocIssued        Boolean   @default(false)
+  nocCertificateNo String?
+  nocIssuedAt      DateTime?
+
+  groupId String?
+  group   Group?  @relation(fields: [groupId], references: [id])
+
+  // Phase 9: carried forward from the application at disbursement time, so
+  // the commission engine can find the referring DSA partner (if any)
+  // without re-querying the application/lead chain on every lookup.
+  referredByPartnerId String?
+  referredByPartner   DsaPartnerProfile? @relation("LoanReferredByPartner", fields: [referredByPartnerId], references: [id])
+
+  repayments     Repayment[]
+  timelineEvents LoanTimelineEvent[]
+  payments       Payment[]
+  lateCharges    LateCharge[]
+  promises       PromiseToPay[]
+  commissions    Commission[]
 }
 
 model Repayment {
@@ -142,10 +334,93 @@ model Repayment {
   installmentNo Int
   dueDate       DateTime
   amount        Float
+  paidAmount    Float     @default(0)
   status        String
   paidDate      DateTime?
   receiptNo     String?
   method        String?
+
+  allocations PaymentAllocation[]
+  lateCharges LateCharge[]
+}
+
+model Payment {
+  id             String    @id @default(cuid())
+  loanId         String
+  loan           Loan      @relation(fields: [loanId], references: [id])
+  amount         Float
+  mode           String
+  type           String
+  status         String    @default("recorded")
+  receiptNo      String    @unique
+  idempotencyKey String?   @unique
+  recordedById   String?
+  recordedBy     User?     @relation("PaymentsRecorded", fields: [recordedById], references: [id])
+  recordedByRole String
+  reversedById   String?
+  reversedBy     User?     @relation("PaymentsReversed", fields: [reversedById], references: [id])
+  reversedAt     DateTime?
+  reversalReason String?
+  notes          String?
+  createdAt      DateTime  @default(now())
+
+  allocations PaymentAllocation[]
+}
+
+model PaymentAllocation {
+  id          String    @id @default(cuid())
+  paymentId   String
+  payment     Payment   @relation(fields: [paymentId], references: [id])
+  repaymentId String
+  repayment   Repayment @relation(fields: [repaymentId], references: [id])
+  amount      Float
+}
+
+model LateCharge {
+  id           String    @id @default(cuid())
+  loanId       String
+  loan         Loan      @relation(fields: [loanId], references: [id])
+  repaymentId  String?
+  repayment    Repayment? @relation(fields: [repaymentId], references: [id])
+  amount       Float
+  reason       String
+  status       String    @default("applied")
+  appliedById  String
+  appliedBy    User      @relation("LateChargesApplied", fields: [appliedById], references: [id])
+  appliedAt    DateTime  @default(now())
+  waivedById   String?
+  waivedBy     User?     @relation("LateChargesWaived", fields: [waivedById], references: [id])
+  waivedAt     DateTime?
+  waiverReason String?
+}
+
+model PromiseToPay {
+  id             String    @id @default(cuid())
+  loanId         String
+  loan           Loan      @relation(fields: [loanId], references: [id])
+  officerId      String
+  officer        User      @relation("PromiseOfficer", fields: [officerId], references: [id])
+  promisedDate   DateTime
+  promisedAmount Float
+  status         String    @default("pending")
+  notes          String?
+  createdAt      DateTime  @default(now())
+  resolvedAt     DateTime?
+}
+
+model CashDeposit {
+  id                 String    @id @default(cuid())
+  officerId          String
+  officer            User      @relation("CashDepositOfficer", fields: [officerId], references: [id])
+  depositDate        DateTime
+  totalCashCollected  Float
+  depositReference   String?
+  status             String    @default("submitted")
+  reconciledById     String?
+  reconciledBy       User?     @relation("CashDepositReconciler", fields: [reconciledById], references: [id])
+  reconciledAt       DateTime?
+  notes              String?
+  createdAt          DateTime  @default(now())
 }
 
 model Document {
@@ -156,30 +431,66 @@ model Document {
   status     String          @default("pending")
   fileName   String?
   uploadedAt DateTime?
+
+  verifiedById    String?
+  verifiedBy      User?     @relation("DocumentVerifications", fields: [verifiedById], references: [id])
+  verifiedAt      DateTime?
+  rejectionReason String?
 }
 
 model Branch {
-  id      String @id @default(cuid())
-  name    String
-  city    String
-  state   String
-  address String
-  phone   String
-  hours   String
-  lat     Float
-  lng     Float
+  id       String  @id @default(cuid())
+  name     String
+  city     String
+  state    String
+  address  String
+  phone    String
+  hours    String
+  lat      Float
+  lng      Float
+  // Phase 12.3: deactivating a branch hides it from the public locator and
+  // new assignments, but never deletes it or anything it already owns —
+  // enforced with an active-dependency check in adminBranches.controller.ts.
+  isActive Boolean @default(true)
+
+  centres        Centre[]
+  officers       OfficerProfile[]
+  adminProfiles  AdminProfile[]
+}
+
+// ---------- Phase 12.1: Admin & Super Admin Foundation ----------
+
+// One row per admin demo user, carrying the granular role (see
+// server/src/services/admin/permissions.ts for the permission matrix) and,
+// for branch-scoped roles only, the single branch they're confined to.
+// User.role stays the flat "admin" string for every one of these — the
+// existing requireDemoRole('admin') gate on every Phase 6-11 admin endpoint
+// is untouched; this model adds a second, finer-grained layer on top of it.
+model AdminProfile {
+  id        String   @id @default(cuid())
+  userId    String   @unique
+  user      User     @relation(fields: [userId], references: [id])
+  adminRole String // super_admin | operations_admin | branch_manager | credit_manager | finance_manager | collection_manager | support_staff | auditor
+  branchId  String?
+  branch    Branch?  @relation(fields: [branchId], references: [id])
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
 }
 
 model SupportTicket {
-  id         String          @id @default(cuid())
-  ticketCode String          @unique
-  customerId String
-  customer   CustomerProfile @relation(fields: [customerId], references: [id])
+  id         String           @id @default(cuid())
+  ticketCode String           @unique
+  // Exactly one of customerId/partnerId is set — enforced in application
+  // code (same pattern as Notification above).
+  customerId String?
+  customer   CustomerProfile? @relation(fields: [customerId], references: [id])
+  partnerId  String?
+  partner    DsaPartnerProfile? @relation(fields: [partnerId], references: [id])
   subject    String
   category   String
   priority   String
-  status     String          @default("open")
-  createdAt  DateTime        @default(now())
+  status     String           @default("open")
+  createdAt  DateTime         @default(now())
 
   messages TicketMessage[]
 }
@@ -194,14 +505,123 @@ model TicketMessage {
 }
 
 model Notification {
-  id         String          @id @default(cuid())
-  customerId String
-  customer   CustomerProfile @relation(fields: [customerId], references: [id])
+  id         String           @id @default(cuid())
+  // Exactly one of customerId/partnerId/officerId is set — enforced in
+  // application code. Made optional in Phase 9 to let DSA partners share
+  // this model rather than duplicating it; officerId added in Phase 10 for
+  // the same reason (automation-generated officer notifications).
+  customerId String?
+  customer   CustomerProfile? @relation(fields: [customerId], references: [id])
+  partnerId  String?
+  partner    DsaPartnerProfile? @relation(fields: [partnerId], references: [id])
+  officerId  String?
+  officer    User?            @relation("OfficerNotifications", fields: [officerId], references: [id])
   title      String
   message    String
   type       String
-  read       Boolean         @default(false)
-  createdAt  DateTime        @default(now())
+  read       Boolean          @default(false)
+  createdAt  DateTime         @default(now())
+
+  automationExecution AutomationExecution?
+}
+
+// ---------- Phase 11: Communication & Notification Management ----------
+
+// Versioned per (key, channel, language). `version` increments on every
+// content edit; MessageOutbox snapshots the rendered body + the version it
+// used, so editing a template never changes messages already queued/sent.
+model MessageTemplate {
+  id                String   @id @default(cuid())
+  key               String
+  channel           String // whatsapp | sms | email | in_app
+  language          String   @default("en") // en | hi | hinglish
+  category          String   @default("transactional") // transactional | promotional
+  version           Int      @default(1)
+  subject           String?
+  body              String
+  requiredVariables String   @default("") // comma-separated variable names
+  isActive          Boolean  @default(true)
+  updatedById       String?
+  updatedBy         User?    @relation("TemplatesUpdatedBy", fields: [updatedById], references: [id])
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  messages MessageOutbox[]
+
+  @@unique([key, channel, language])
+}
+
+// Polymorphic like Notification — exactly one of customerId/officerId/partnerId
+// is set in application code. Defaults mirror common transactional-messaging
+// practice: all channels enabled, promotional opt-in on by default but a
+// single explicit toggle to opt out of marketing-type sends.
+model CommunicationPreference {
+  id               String           @id @default(cuid())
+  customerId       String?          @unique
+  customer         CustomerProfile? @relation(fields: [customerId], references: [id])
+  officerId        String?          @unique
+  officer          User?            @relation("OfficerCommPreference", fields: [officerId], references: [id])
+  partnerId        String?          @unique
+  partner          DsaPartnerProfile? @relation(fields: [partnerId], references: [id])
+  whatsappEnabled  Boolean          @default(true)
+  smsEnabled       Boolean          @default(true)
+  emailEnabled     Boolean          @default(true)
+  promotionalOptIn Boolean          @default(true)
+  quietHoursStart  Int              @default(21) // local hour, 0-23
+  quietHoursEnd    Int              @default(8)
+  updatedAt        DateTime         @updatedAt
+}
+
+// Persistent outbox: every WhatsApp/SMS/email send is a row here first.
+// `dedupKey` is unique so the same business event can never be enqueued
+// twice; `status` + `claimedByWorker`/`claimedAt` implement an atomic
+// claim so two concurrent dispatcher ticks can't both send the same row.
+model MessageOutbox {
+  id                String    @id @default(cuid())
+  dedupKey          String    @unique
+  eventType         String
+  channel           String // whatsapp | sms | email
+  templateId        String?
+  template          MessageTemplate? @relation(fields: [templateId], references: [id])
+  templateVersion   Int?
+  customerId        String?
+  customer          CustomerProfile? @relation(fields: [customerId], references: [id])
+  officerId         String?
+  officer           User?     @relation("OfficerMessages", fields: [officerId], references: [id])
+  partnerId         String?
+  partner           DsaPartnerProfile? @relation(fields: [partnerId], references: [id])
+  recipientAddress  String // masked display value only, e.g. "98XXXXXX10" or "a***@example.com"
+  subject           String?
+  body              String
+  category          String // transactional | promotional
+  status            String    @default("queued") // queued | sending | sent | delivered | failed | cancelled
+  scheduledFor      DateTime  @default(now())
+  attempts          Int       @default(0)
+  maxAttempts       Int       @default(3)
+  lastError         String?
+  provider          String? // mock | whatsapp_cloud_api | twilio_sms | smtp_email
+  providerMessageId String?
+  idempotencyKey    String    @unique @default(cuid())
+  claimedByWorker    String?
+  claimedAt          DateTime?
+  sentAt             DateTime?
+  deliveredAt         DateTime?
+  createdAt           DateTime  @default(now())
+
+  deliveryEvents MessageDeliveryEvent[]
+}
+
+// One row per webhook callback actually applied. `providerEventId` is
+// unique, which is the replay-protection mechanism: re-delivering the same
+// webhook event (a known provider behaviour) is a harmless no-op.
+model MessageDeliveryEvent {
+  id                String        @id @default(cuid())
+  messageId         String
+  message           MessageOutbox @relation(fields: [messageId], references: [id])
+  status            String // sent | delivered | read | failed
+  providerEventId   String        @unique
+  detail            String?
+  createdAt         DateTime      @default(now())
 }
 
 model AuditLog {
@@ -214,13 +634,22 @@ model AuditLog {
 }
 
 model OfficerProfile {
-  id           String @id @default(cuid())
-  userId       String @unique
-  user         User   @relation(fields: [userId], references: [id])
+  id           String  @id @default(cuid())
+  userId       String  @unique
+  user         User    @relation(fields: [userId], references: [id])
   employeeCode String
   mobile       String
   branchName   String
   assignedArea String
+  // Nullable, additive FK onto the real Branch model — branchName above was
+  // always free text with no relation; this is the mechanism branch-scoped
+  // admin roles (e.g. branch_manager) use to filter dashboard KPIs to just
+  // their own branch's officers/customers/loans.
+  branchId     String?
+  branch       Branch? @relation(fields: [branchId], references: [id])
+  // Phase 12.3: suspending an officer blocks new assignment (customers,
+  // leads, centres/groups) but never touches their historical records.
+  isActive     Boolean @default(true)
 }
 
 model Lead {
@@ -240,6 +669,13 @@ model Lead {
   nextFollowUpDate  DateTime?
   createdAt         DateTime     @default(now())
   updatedAt         DateTime     @updatedAt
+
+  // Phase 9: DSA referral attribution and conversion tracking.
+  source                 String             @default("officer")
+  referredByPartnerId    String?
+  referredByPartner      DsaPartnerProfile? @relation("LeadReferredByPartner", fields: [referredByPartnerId], references: [id])
+  convertedApplicationId String?            @unique
+  convertedApplication   LoanApplication?   @relation(fields: [convertedApplicationId], references: [id])
 }
 
 model FieldVisit {
@@ -256,15 +692,340 @@ model FieldVisit {
   gpsVerified      Boolean         @default(false)
   notes            String?
   nextFollowUpDate DateTime?
+
+  // Phase 9: consent-based GPS capture (captured once, at check-in, only if
+  // the officer records the customer's consent — never background tracking),
+  // plus a household/business survey and a free-text verification report.
+  gpsConsentGiven        Boolean  @default(false)
+  gpsLat                 Float?
+  gpsLng                 Float?
+  surveyType              String?
+  estimatedIncome         Float?
+  dwellingOrBusinessType  String?
+  verificationReport      String?
+
+  documents FieldVisitDocument[]
+}
+
+model FieldVisitDocument {
+  id         String     @id @default(cuid())
+  visitId    String
+  visit      FieldVisit @relation(fields: [visitId], references: [id])
+  type       String
+  fileName   String?
+  uploadedAt DateTime   @default(now())
 }
 
 model Commission {
-  id                String   @id @default(cuid())
-  officerId         String
-  officer           User     @relation(fields: [officerId], references: [id])
+  id        String @id @default(cuid())
+  // Exactly one of officerId/partnerId is set, enforced in application code —
+  // SQLite has no CHECK-constraint support via Prisma, so this is guarded in
+  // src/services/commissions.ts, not at the schema level.
+  officerId String?
+  officer   User?   @relation(fields: [officerId], references: [id])
+  partnerId String?
+  partner   DsaPartnerProfile? @relation("CommissionPartner", fields: [partnerId], references: [id])
+
+  // Phase 9: rule-engine linkage. ruleId/loanId/applicationId are nullable so
+  // the three Phase 5/6 seed rows (manual, pre-rule-engine) remain valid.
+  ruleId        String?
+  rule          CommissionRule?  @relation(fields: [ruleId], references: [id])
+  loanId        String?
+  loan          Loan?            @relation(fields: [loanId], references: [id])
+  applicationId String?
+  application   LoanApplication? @relation(fields: [applicationId], references: [id])
+
   month             String
   amount            Float
-  status            String   @default("pending")
+  status            String @default("pending")
   sourceDescription String
+
+  // Frozen copy of the rule's calculation parameters at the moment this
+  // commission was generated, so a later edit to the CommissionRule never
+  // retroactively changes an already-generated amount.
+  calcTypeSnapshot     String?
+  rateOrAmountSnapshot Float?
+  eligibilityEvent     String  @default("disbursement")
+
+  approvedById String?
+  approvedBy   User?     @relation("CommissionsApproved", fields: [approvedById], references: [id])
+  approvedAt   DateTime?
+  payableAt    DateTime?
+
+  paidById        String?
+  paidBy          User?     @relation("CommissionsPaidOut", fields: [paidById], references: [id])
+  paidAt          DateTime?
+  payoutReference String?
+  idempotencyKey  String?   @unique
+
+  reversedById   String?
+  reversedBy     User?     @relation("CommissionsReversed", fields: [reversedById], references: [id])
+  reversedAt     DateTime?
+  reversalReason String?
+
+  // An adjustment is a brand-new ledger row referencing the commission it
+  // corrects — the original is never mutated, keeping the ledger auditable.
+  adjustmentOfId String?
+  adjustmentOf   Commission?  @relation("CommissionAdjustment", fields: [adjustmentOfId], references: [id])
+  adjustments    Commission[] @relation("CommissionAdjustment")
+
+  createdAt DateTime @default(now())
+
+  @@unique([loanId, ruleId])
+}
+
+model CommissionRule {
+  id               String       @id @default(cuid())
+  name             String
+  earnerType       String // officer | dsa
+  productId        String?
+  product          LoanProduct? @relation(fields: [productId], references: [id])
+  calcType         String // fixed | percentage
+  fixedAmount      Float?
+  ratePercent      Float?
+  eligibilityEvent String       @default("disbursement")
+  effectiveFrom    DateTime
+  effectiveTo      DateTime?
+  status           String       @default("active") // active | inactive
+  createdById      String
+  createdBy        User         @relation("CommissionRulesCreated", fields: [createdById], references: [id])
+  createdAt        DateTime     @default(now())
+
+  commissions Commission[]
+}
+
+// ---------- Phase 9: Field Officer Operations ----------
+
+model Task {
+  id          String    @id @default(cuid())
+  officerId   String
+  officer     User      @relation(fields: [officerId], references: [id])
+  title       String
+  description String?
+  dueDate     DateTime?
+  priority    String    @default("medium") // low | medium | high
+  status      String    @default("pending") // pending | completed | cancelled
+  relatedType String? // lead | visit | application | customer
+  relatedId   String?
+  createdAt   DateTime  @default(now())
+  completedAt DateTime?
+  // Phase 12.3: nullable — an officer's own self-created tasks leave this
+  // unset; an admin-assigned administrative task records who assigned it.
+  assignedById String?
+  assignedBy   User?     @relation("TasksAssignedByAdmin", fields: [assignedById], references: [id])
+}
+
+model DailyWorkReport {
+  id                  String   @id @default(cuid())
+  officerId           String
+  officer             User     @relation(fields: [officerId], references: [id])
+  reportDate          DateTime
+  visitsCompleted     Int      @default(0)
+  leadsContacted      Int      @default(0)
+  applicationsHandled Int      @default(0)
+  collectionsAmount   Float    @default(0)
+  summary             String
+  submittedAt         DateTime @default(now())
+
+  @@unique([officerId, reportDate])
+}
+
+model Target {
+  id          String   @id @default(cuid())
+  officerId   String
+  officer     User     @relation("TargetOfficer", fields: [officerId], references: [id])
+  period      String // "2026-12"
+  metric      String // leads | visits | collections | disbursement
+  targetValue Float
+  createdById String
+  createdBy   User     @relation("TargetCreatedBy", fields: [createdById], references: [id])
+  createdAt   DateTime @default(now())
+
+  @@unique([officerId, period, metric])
+}
+
+// ---------- Phase 9: DSA Partner Portal ----------
+
+model DsaPartnerProfile {
+  id              String    @id @default(cuid())
+  userId          String    @unique
+  user            User      @relation(fields: [userId], references: [id])
+  mobile          String
+  panMasked       String
+  aadhaarMasked   String
+  addressLine     String
+  city            String
+  state           String
+  pincode         String
+  firmName        String?
+  referralCode    String    @unique
+  status          String    @default("pending") // pending | approved | rejected
+  approvedById    String?
+  approvedBy      User?     @relation("DsaPartnersApproved", fields: [approvedById], references: [id])
+  approvedAt      DateTime?
+  rejectionReason String?
+  createdAt       DateTime  @default(now())
+
+  referredLeads        Lead[]            @relation("LeadReferredByPartner")
+  referredApplications LoanApplication[] @relation("ApplicationReferredByPartner")
+  referredLoans        Loan[]            @relation("LoanReferredByPartner")
+  commissions          Commission[]      @relation("CommissionPartner")
+  notifications        Notification[]
+  supportTickets       SupportTicket[]
+  communicationPreference CommunicationPreference?
+  outboxMessages       MessageOutbox[]
+}
+
+// ---------- Phase 7: Group Lending & Centre Management ----------
+
+model Centre {
+  id                String   @id @default(cuid())
+  code              String   @unique
+  name              String
+  branchId          String
+  branch            Branch   @relation(fields: [branchId], references: [id])
+  village           String
+  area              String
+  status            String   @default("active")
+  assignedOfficerId String?
+  assignedOfficer   User?    @relation("OfficerCentres", fields: [assignedOfficerId], references: [id])
   createdAt         DateTime @default(now())
+
+  groups   Group[]
+  meetings CentreMeeting[]
+}
+
+model Group {
+  id                String   @id @default(cuid())
+  code              String   @unique
+  name              String
+  type              String   @default("JLG")
+  centreId          String
+  centre            Centre   @relation(fields: [centreId], references: [id])
+  assignedOfficerId String?
+  assignedOfficer   User?    @relation("OfficerGroups", fields: [assignedOfficerId], references: [id])
+  minMembers        Int      @default(5)
+  maxMembers        Int      @default(10)
+  status            String   @default("forming")
+  createdAt         DateTime @default(now())
+
+  members          GroupMember[]
+  loanApplications LoanApplication[]
+  loans            Loan[]
+}
+
+model GroupMember {
+  id         String          @id @default(cuid())
+  groupId    String
+  group      Group           @relation(fields: [groupId], references: [id])
+  customerId String
+  customer   CustomerProfile @relation(fields: [customerId], references: [id])
+  role       String          @default("member")
+  status     String          @default("pending")
+  joinedAt   DateTime        @default(now())
+
+  verifiedById String?
+  verifiedBy   User?     @relation("GroupMemberVerifications", fields: [verifiedById], references: [id])
+  verifiedAt   DateTime?
+  exitedAt     DateTime?
+
+  @@unique([groupId, customerId])
+}
+
+model CentreMeeting {
+  id            String    @id @default(cuid())
+  centreId      String
+  centre        Centre    @relation(fields: [centreId], references: [id])
+  scheduledDate DateTime
+  status        String    @default("scheduled")
+  officerId     String?
+  officer       User?     @relation("OfficerMeetings", fields: [officerId], references: [id])
+  agenda        String?
+  notes         String?
+  completedAt   DateTime?
+  createdAt     DateTime  @default(now())
+
+  attendance MeetingAttendance[]
+}
+
+model MeetingAttendance {
+  id         String          @id @default(cuid())
+  meetingId  String
+  meeting    CentreMeeting   @relation(fields: [meetingId], references: [id])
+  customerId String
+  customer   CustomerProfile @relation(fields: [customerId], references: [id])
+  present    Boolean         @default(false)
+  note       String?
+
+  @@unique([meetingId, customerId])
+}
+
+// ---------- Phase 10: AI Chatbot & Intelligent Automation ----------
+//
+// ChatSession.role: public | customer | officer | dsa
+// ChatSession.language: en | hi | hinglish
+// ChatMessage.sender: user | assistant
+// ChatMessage.provider: mock | gemini | local (answered entirely by a
+//   deterministic local tool/intent — no model call of any kind)
+// AutomationRule.type: emi_reminder | overdue_alert | missing_documents |
+//   lead_followup | visit_reminder | centre_meeting_reminder |
+//   promise_to_pay_reminder | commission_update | officer_daily_summary
+// AutomationExecution.status: sent | skipped | failed
+
+model ChatSession {
+  id             String        @id @default(cuid())
+  role           String // public | customer | officer | dsa
+  userId         String? // null for an unauthenticated public-site session
+  user           User?         @relation(fields: [userId], references: [id])
+  language       String        @default("en") // en | hi | hinglish
+  createdAt      DateTime      @default(now())
+  lastActivityAt DateTime      @default(now())
+
+  messages ChatMessage[]
+}
+
+model ChatMessage {
+  id         String      @id @default(cuid())
+  sessionId  String
+  session    ChatSession @relation(fields: [sessionId], references: [id])
+  sender     String // user | assistant
+  text       String
+  intent     String?
+  toolUsed   String?
+  provider   String? // mock | gemini | local
+  tokensUsed Int?
+  createdAt  DateTime    @default(now())
+}
+
+model AutomationRule {
+  id              String    @id @default(cuid())
+  type            String    @unique
+  enabled         Boolean   @default(true)
+  intervalMinutes Int       @default(60)
+  thresholdDays   Int? // e.g. "remind N days before due" / "N days overdue"
+  maxRetries      Int       @default(3)
+  lastRunAt       DateTime?
+  createdAt       DateTime  @default(now())
+
+  executions AutomationExecution[]
+}
+
+model AutomationExecution {
+  id             String    @id @default(cuid())
+  ruleId         String
+  rule           AutomationRule @relation(fields: [ruleId], references: [id])
+  // Uniquely identifies "this specific reminder, for this specific target,
+  // for this specific occurrence" (e.g. "emi_reminder:<repaymentId>" or
+  // "overdue_alert:<repaymentId>:<dayBucket>") — the unique constraint below
+  // is what makes automation idempotent: re-running the scheduler can never
+  // generate the same notification twice.
+  dedupKey       String    @unique
+  targetType     String // loan | repayment | lead | visit | meeting | promise | commission | officer
+  targetId       String
+  status         String // sent | skipped | failed
+  attempts       Int       @default(1)
+  failureReason  String?
+  notificationId String?   @unique
+  notification   Notification? @relation(fields: [notificationId], references: [id])
+  createdAt      DateTime  @default(now())
 }

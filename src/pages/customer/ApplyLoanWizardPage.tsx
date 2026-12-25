@@ -4,11 +4,13 @@ import { Card } from '../../components/ui/Card'
 import { Button } from '../../components/ui/Button'
 import { ButtonLink } from '../../components/ui/ButtonLink'
 import { Input, Select, Textarea } from '../../components/ui/FormField'
+import { Reveal } from '../../components/ui/Reveal'
 import { cn } from '../../utils/cn'
 import { formatCurrencyINR } from '../../utils/format'
 import { loanProducts } from '../../data/products'
 import { customerApi } from '../../lib/customerApi'
 import { ApiClientError } from '../../lib/apiTypes'
+import { useAsync } from '../../hooks/useAsync'
 
 interface WizardForm {
   productSlug: string
@@ -28,6 +30,7 @@ interface WizardForm {
   requestedAmount: string
   tenureMonths: string
   purpose: string
+  groupId: string
   documentsAcknowledged: boolean
 }
 
@@ -49,6 +52,7 @@ const initialForm: WizardForm = {
   requestedAmount: '',
   tenureMonths: '',
   purpose: '',
+  groupId: '',
   documentsAcknowledged: false,
 }
 
@@ -71,8 +75,12 @@ export function ApplyLoanWizardPage() {
   const [form, setForm] = useState<WizardForm>(initialForm)
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [isSubmitting, setIsSubmitting] = useState(false)
-  const [referenceId, setReferenceId] = useState<string | null>(null)
+  const [submittedApplication, setSubmittedApplication] = useState<{
+    id: string
+    referenceCode: string
+  } | null>(null)
   const [submitError, setSubmitError] = useState<string | null>(null)
+  const { data: myGroup } = useAsync(() => customerApi.getMyGroup(), [])
 
   const update = (patch: Partial<WizardForm>) => setForm((f) => ({ ...f, ...patch }))
 
@@ -172,7 +180,7 @@ export function ApplyLoanWizardPage() {
   }
 
   const handleSubmit = async () => {
-    if (isSubmitting || referenceId) return
+    if (isSubmitting || submittedApplication) return
 
     setIsSubmitting(true)
     setSubmitError(null)
@@ -185,8 +193,9 @@ export function ApplyLoanWizardPage() {
         requestedAmount: Number(form.requestedAmount),
         tenureMonths: Number(form.tenureMonths),
         purpose: form.purpose,
+        groupId: form.groupId || undefined,
       })
-      setReferenceId(result.referenceCode)
+      setSubmittedApplication({ id: result.id, referenceCode: result.referenceCode })
     } catch (error) {
       if (error instanceof ApiClientError) {
         setSubmitError(error.message)
@@ -201,30 +210,34 @@ export function ApplyLoanWizardPage() {
   const selectedProduct = loanProducts.find((p) => p.slug === form.productSlug)
   const requiredDocs = selectedProduct?.documentsRequired ?? []
 
-  if (referenceId) {
+  if (submittedApplication) {
     return (
-      <div className="mx-auto flex max-w-lg flex-col items-center py-10 text-center">
-        <CheckCircle2 className="size-12 text-success" aria-hidden="true" />
-        <h2 className="mt-4 font-heading text-xl font-bold text-charcoal-900">
+      <Reveal className="mx-auto flex max-w-lg flex-col items-center py-10 text-center">
+        <span className="flex size-16 items-center justify-center rounded-full bg-success-bg">
+          <CheckCircle2 className="size-9 text-success" aria-hidden="true" />
+        </span>
+        <h2 className="mt-5 font-heading text-xl font-bold text-charcoal-900">
           Application Submitted
         </h2>
         <p className="mt-2 text-sm text-charcoal-500">
           Thank you, {form.fullName}. Your application reference number is:
         </p>
         <p className="mt-3 rounded-lg bg-primary-50 px-4 py-2 font-heading text-lg font-bold text-primary-700">
-          {referenceId}
+          {submittedApplication.referenceCode}
         </p>
         <p className="mt-4 max-w-md text-xs text-charcoal-500">
           This is a simulated confirmation for demo purposes only. No real credit
           assessment, KYC or disbursement has taken place. Approval is never guaranteed.
         </p>
         <div className="mt-6 flex flex-wrap justify-center gap-3">
-          <ButtonLink to="/customer/loans">View My Loans</ButtonLink>
+          <ButtonLink to={`/customer/applications/${submittedApplication.id}`}>
+            Track Application
+          </ButtonLink>
           <ButtonLink to="/customer/dashboard" variant="outline">
             Back to Dashboard
           </ButtonLink>
         </div>
-      </div>
+      </Reveal>
     )
   }
 
@@ -262,6 +275,7 @@ export function ApplyLoanWizardPage() {
       </p>
 
       <Card>
+      <Reveal key={stepIndex}>
         {stepIndex === 0 && (
           <div className="flex flex-col gap-4">
             <h3 className="font-heading text-lg font-semibold text-charcoal-900">
@@ -477,6 +491,20 @@ export function ApplyLoanWizardPage() {
               onChange={(e) => update({ purpose: e.target.value })}
               error={errors.purpose}
             />
+            {myGroup && myGroup.myStatus === 'active' && (
+              <Select
+                id="wiz-group"
+                label="Link to Group (optional)"
+                value={form.groupId}
+                onChange={(e) => update({ groupId: e.target.value })}
+                hint="Link this application to your JLG/SHG group for group-level tracking. Each member remains individually liable for their own loan."
+              >
+                <option value="">Not linked to a group</option>
+                <option value={myGroup.group.id}>
+                  {myGroup.group.name} ({myGroup.group.code})
+                </option>
+              </Select>
+            )}
           </div>
         )}
 
@@ -567,6 +595,7 @@ export function ApplyLoanWizardPage() {
             </p>
           </div>
         )}
+      </Reveal>
       </Card>
 
       {submitError && (

@@ -1,10 +1,11 @@
 import { useState, type FormEvent } from 'react'
-import { CheckCircle2, Send } from 'lucide-react'
+import { CheckCircle2, Clock3, Send, ShieldCheck, UserCheck } from 'lucide-react'
 import { PageHeader } from '../../components/layout/PageHeader'
 import { Card } from '../../components/ui/Card'
 import { Input, Select } from '../../components/ui/FormField'
 import { Button } from '../../components/ui/Button'
 import { ButtonLink } from '../../components/ui/ButtonLink'
+import { Reveal } from '../../components/ui/Reveal'
 import { loanProducts } from '../../data/products'
 import { publicApi } from '../../lib/publicApi'
 import { ApiClientError } from '../../lib/apiTypes'
@@ -35,6 +36,24 @@ const initialForm: FormState = {
   requestedAmount: '',
   city: '',
 }
+
+const trustPoints = [
+  {
+    icon: ShieldCheck,
+    title: 'No real KYC or credit check',
+    description: 'This demo form never contacts a credit bureau or bank.',
+  },
+  {
+    icon: Clock3,
+    title: 'Usually a 2-step process',
+    description: 'In a real flow, a field officer would follow up after this step.',
+  },
+  {
+    icon: UserCheck,
+    title: 'Reviewed by our team',
+    description: 'Requests are assessed for repayment capacity, not guaranteed approval.',
+  },
+]
 
 export function ApplyPage() {
   const [form, setForm] = useState<FormState>(initialForm)
@@ -99,27 +118,31 @@ export function ApplyPage() {
   if (referenceId) {
     return (
       <div className="mx-auto flex max-w-xl flex-col items-center px-4 py-20 text-center">
-        <CheckCircle2 className="size-12 text-success" aria-hidden="true" />
-        <h1 className="mt-4 font-heading text-2xl font-bold text-charcoal-900">
-          Application Received
-        </h1>
-        <p className="mt-2 text-sm text-charcoal-500">
-          Thank you, {form.name}. Your demo application reference number is:
-        </p>
-        <p className="mt-3 rounded-lg bg-primary-50 px-4 py-2 font-heading text-lg font-bold text-primary-700">
-          {referenceId}
-        </p>
-        <p className="mt-4 max-w-md text-xs text-charcoal-500">
-          This is a simulated confirmation for demo purposes only. In a real process, a
-          field officer would contact you to continue the application after a credit
-          assessment — approval and disbursement are never guaranteed.
-        </p>
-        <div className="mt-6 flex flex-wrap justify-center gap-3">
-          <ButtonLink to="/">Back to Home</ButtonLink>
-          <ButtonLink to="/products" variant="outline">
-            Explore More Products
-          </ButtonLink>
-        </div>
+        <Reveal className="flex flex-col items-center">
+          <span className="flex size-16 items-center justify-center rounded-full bg-success-bg">
+            <CheckCircle2 className="size-9 text-success" aria-hidden="true" />
+          </span>
+          <h1 className="mt-5 font-heading text-2xl font-bold text-charcoal-900">
+            Application Received
+          </h1>
+          <p className="mt-2 text-sm text-charcoal-500">
+            Thank you, {form.name}. Your demo application reference number is:
+          </p>
+          <p className="mt-3 rounded-lg bg-primary-50 px-4 py-2 font-heading text-lg font-bold text-primary-700">
+            {referenceId}
+          </p>
+          <p className="mt-4 max-w-md text-xs text-charcoal-500">
+            This is a simulated confirmation for demo purposes only. In a real process, a
+            field officer would contact you to continue the application after a credit
+            assessment — approval and disbursement are never guaranteed.
+          </p>
+          <div className="mt-6 flex flex-wrap justify-center gap-3">
+            <ButtonLink to="/">Back to Home</ButtonLink>
+            <ButtonLink to="/products" variant="outline">
+              Explore More Products
+            </ButtonLink>
+          </div>
+        </Reveal>
       </div>
     )
   }
@@ -132,90 +155,152 @@ export function ApplyPage() {
         breadcrumbItems={[{ label: 'Apply Now' }]}
       />
 
-      <section className="mx-auto max-w-2xl px-4 py-12 sm:px-6 lg:px-8">
-        <Card>
-          <form className="flex flex-col gap-4" onSubmit={handleSubmit} noValidate>
-            <Input
-              id="apply-name"
-              label="Full Name"
-              required
-              value={form.name}
-              onChange={(event) => setForm((f) => ({ ...f, name: event.target.value }))}
-              error={errors.name}
-            />
-            <Input
-              id="apply-mobile"
-              label="Mobile Number"
-              required
-              inputMode="numeric"
-              maxLength={10}
-              value={form.mobile}
-              onChange={(event) =>
-                setForm((f) => ({ ...f, mobile: event.target.value.replace(/\D/g, '') }))
-              }
-              error={errors.mobile}
-            />
-            <Select
-              id="apply-product"
-              label="Loan Product"
-              required
-              value={form.productSlug}
-              onChange={(event) =>
-                setForm((f) => ({ ...f, productSlug: event.target.value }))
-              }
-              error={errors.productSlug}
-            >
-              <option value="">Select a loan product</option>
-              {loanProducts.map((product) => (
-                <option key={product.slug} value={product.slug}>
-                  {product.name}
-                </option>
-              ))}
-            </Select>
-            <Input
-              id="apply-amount"
-              label="Requested Loan Amount (₹)"
-              required
-              inputMode="decimal"
-              value={form.requestedAmount}
-              onChange={(event) =>
-                setForm((f) => ({ ...f, requestedAmount: event.target.value }))
-              }
-              error={errors.requestedAmount}
-            />
-            <Input
-              id="apply-city"
-              label="City"
-              required
-              value={form.city}
-              onChange={(event) => setForm((f) => ({ ...f, city: event.target.value }))}
-              error={errors.city}
-            />
+      <section className="mx-auto max-w-5xl px-4 py-12 sm:px-6 lg:px-8">
+        <div className="grid grid-cols-1 gap-8 lg:grid-cols-5">
+          <Reveal className="lg:col-span-3">
+            <Card>
+              <form className="flex flex-col gap-5" onSubmit={handleSubmit} noValidate>
+                <div>
+                  <h2 className="font-heading text-sm font-semibold uppercase tracking-wide text-charcoal-500">
+                    Personal Details
+                  </h2>
+                  <div className="mt-3 flex flex-col gap-4">
+                    <Input
+                      id="apply-name"
+                      label="Full Name"
+                      required
+                      value={form.name}
+                      onChange={(event) =>
+                        setForm((f) => ({ ...f, name: event.target.value }))
+                      }
+                      error={errors.name}
+                    />
+                    <Input
+                      id="apply-mobile"
+                      label="Mobile Number"
+                      required
+                      inputMode="numeric"
+                      maxLength={10}
+                      value={form.mobile}
+                      onChange={(event) =>
+                        setForm((f) => ({
+                          ...f,
+                          mobile: event.target.value.replace(/\D/g, ''),
+                        }))
+                      }
+                      error={errors.mobile}
+                    />
+                    <Input
+                      id="apply-city"
+                      label="City"
+                      required
+                      value={form.city}
+                      onChange={(event) =>
+                        setForm((f) => ({ ...f, city: event.target.value }))
+                      }
+                      error={errors.city}
+                    />
+                  </div>
+                </div>
 
-            {errors.form && (
-              <p className="rounded-lg bg-danger-bg px-3 py-2 text-sm text-danger" role="alert">
-                {errors.form}
-              </p>
-            )}
+                <div className="border-t border-charcoal-100 pt-5">
+                  <h2 className="font-heading text-sm font-semibold uppercase tracking-wide text-charcoal-500">
+                    Loan Details
+                  </h2>
+                  <div className="mt-3 flex flex-col gap-4">
+                    <Select
+                      id="apply-product"
+                      label="Loan Product"
+                      required
+                      value={form.productSlug}
+                      onChange={(event) =>
+                        setForm((f) => ({ ...f, productSlug: event.target.value }))
+                      }
+                      error={errors.productSlug}
+                    >
+                      <option value="">Select a loan product</option>
+                      {loanProducts.map((product) => (
+                        <option key={product.slug} value={product.slug}>
+                          {product.name}
+                        </option>
+                      ))}
+                    </Select>
+                    <Input
+                      id="apply-amount"
+                      label="Requested Loan Amount (₹)"
+                      required
+                      inputMode="decimal"
+                      value={form.requestedAmount}
+                      onChange={(event) =>
+                        setForm((f) => ({ ...f, requestedAmount: event.target.value }))
+                      }
+                      error={errors.requestedAmount}
+                    />
+                  </div>
+                </div>
 
-            <Button type="submit" loading={isSubmitting} disabled={isSubmitting} className="mt-1">
-              {isSubmitting ? (
-                'Submitting…'
-              ) : (
-                <span className="flex items-center gap-1.5">
-                  <Send className="size-4" aria-hidden="true" />
-                  Submit Application
-                </span>
-              )}
-            </Button>
+                {errors.form && (
+                  <p
+                    className="rounded-lg bg-danger-bg px-3 py-2 text-sm text-danger"
+                    role="alert"
+                  >
+                    {errors.form}
+                  </p>
+                )}
 
-            <p className="text-xs text-charcoal-300">
-              Submitting this form does not guarantee loan approval or disbursement. This
-              is a demo flow — no real KYC, credit bureau or bank verification is
-              performed.
-            </p>
-          </form>
-        </Card>
+                <Button
+                  type="submit"
+                  loading={isSubmitting}
+                  disabled={isSubmitting}
+                  className="mt-1"
+                >
+                  {isSubmitting ? (
+                    'Submitting…'
+                  ) : (
+                    <span className="flex items-center gap-1.5">
+                      <Send className="size-4" aria-hidden="true" />
+                      Submit Application
+                    </span>
+                  )}
+                </Button>
+
+                <p className="text-xs text-charcoal-300">
+                  Submitting this form does not guarantee loan approval or disbursement.
+                  This is a demo flow — no real KYC, credit bureau or bank verification is
+                  performed.
+                </p>
+              </form>
+            </Card>
+          </Reveal>
+
+          <Reveal delayMs={80} className="flex flex-col gap-4 lg:col-span-2">
+            <Card variant="accent">
+              <h3 className="font-heading text-sm font-semibold text-charcoal-900">
+                Why applicants trust this process
+              </h3>
+              <div className="mt-4 flex flex-col gap-4">
+                {trustPoints.map((point) => {
+                  const Icon = point.icon
+                  return (
+                    <div key={point.title} className="flex items-start gap-3">
+                      <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-white text-primary-700">
+                        <Icon className="size-4.5" aria-hidden="true" />
+                      </span>
+                      <div>
+                        <p className="text-sm font-medium text-charcoal-900">
+                          {point.title}
+                        </p>
+                        <p className="mt-0.5 text-xs text-charcoal-500">
+                          {point.description}
+                        </p>
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            </Card>
+          </Reveal>
+        </div>
       </section>
     </div>
   )

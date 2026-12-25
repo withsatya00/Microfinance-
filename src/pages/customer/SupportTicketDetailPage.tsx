@@ -5,6 +5,7 @@ import { Badge } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
 import { ButtonLink } from '../../components/ui/ButtonLink'
 import { Textarea } from '../../components/ui/FormField'
+import { Reveal } from '../../components/ui/Reveal'
 import { LoadingState } from '../../components/ui/StateViews'
 import { ApiErrorState } from '../../components/ui/ApiErrorState'
 import { formatDate } from '../../utils/format'
@@ -57,59 +58,66 @@ export function SupportTicketDetailPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <p className="text-xs text-charcoal-500">{ticket.ticketCode}</p>
-          <h2 className="mt-0.5 font-heading text-xl font-bold text-charcoal-900">
-            {ticket.subject}
-          </h2>
-          <p className="mt-1 text-xs text-charcoal-500">
-            {ticket.category} • Priority: {formatStatusLabel(ticket.priority)} • Raised{' '}
-            {formatDate(ticket.createdAt)}
-          </p>
+      <Reveal>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <ButtonLink to="/customer/support" variant="ghost" size="sm" className="mb-1 -ml-2">
+              ← Back to Support
+            </ButtonLink>
+            <p className="text-xs text-charcoal-500">{ticket.ticketCode}</p>
+            <h2 className="mt-0.5 font-heading text-xl font-bold text-charcoal-900">
+              {ticket.subject}
+            </h2>
+            <p className="mt-1 text-xs text-charcoal-500">
+              {ticket.category} • Priority: {formatStatusLabel(ticket.priority)} • Raised{' '}
+              {formatDate(ticket.createdAt)}
+            </p>
+          </div>
+          <Badge variant={statusToVariant(ticket.status)}>
+            {formatStatusLabel(ticket.status)}
+          </Badge>
         </div>
-        <Badge variant={statusToVariant(ticket.status)}>{formatStatusLabel(ticket.status)}</Badge>
-      </div>
+      </Reveal>
 
-      <Card>
-        <h3 className="font-heading text-base font-semibold text-charcoal-900">Conversation</h3>
-        <div className="mt-4 flex flex-col gap-3">
-          {ticket.messages.map((message) => (
-            <div
-              key={message.id}
-              className={cn(
-                'max-w-[85%] rounded-xl p-3 text-sm',
-                message.sender === 'customer'
-                  ? 'self-end bg-primary-50 text-charcoal-900'
-                  : 'self-start bg-ivory-100 text-charcoal-900',
-              )}
-            >
-              <p>{message.text}</p>
-              <p className="mt-1 text-[11px] text-charcoal-500">
-                {message.sender === 'customer' ? 'You' : 'Support Team'} •{' '}
-                {formatDate(message.sentAt)}
-              </p>
-            </div>
-          ))}
-        </div>
+      <Reveal delayMs={60}>
+        <Card>
+          <h3 className="font-heading text-base font-semibold text-charcoal-900">
+            Conversation
+          </h3>
+          <div className="mt-4 flex flex-col gap-3">
+            {ticket.messages.map((message) => (
+              <div
+                key={message.id}
+                className={cn(
+                  'max-w-[85%] rounded-xl p-3 text-sm',
+                  message.sender === 'customer'
+                    ? 'self-end bg-primary-50 text-charcoal-900'
+                    : 'self-start bg-ivory-100 text-charcoal-900',
+                )}
+              >
+                <p>{message.text}</p>
+                <p className="mt-1 text-[11px] text-charcoal-500">
+                  {message.sender === 'customer' ? 'You' : 'Support Team'} •{' '}
+                  {formatDate(message.sentAt)}
+                </p>
+              </div>
+            ))}
+          </div>
 
-        <form className="mt-5 flex flex-col gap-3" onSubmit={handleSubmit} noValidate>
-          <Textarea
-            id="ticket-reply"
-            label="Add a reply"
-            value={reply}
-            onChange={(e) => setReply(e.target.value)}
-            error={replyError}
-          />
-          <Button type="submit" loading={isSending} className="self-start">
-            {isSending ? 'Sending…' : 'Send Reply'}
-          </Button>
-        </form>
-      </Card>
-
-      <ButtonLink to="/customer/support" variant="outline" className="self-start">
-        Back to Support
-      </ButtonLink>
+          <form className="mt-5 flex flex-col gap-3" onSubmit={handleSubmit} noValidate>
+            <Textarea
+              id="ticket-reply"
+              label="Add a reply"
+              value={reply}
+              onChange={(e) => setReply(e.target.value)}
+              error={replyError}
+            />
+            <Button type="submit" loading={isSending} className="self-start">
+              {isSending ? 'Sending…' : 'Send Reply'}
+            </Button>
+          </form>
+        </Card>
+      </Reveal>
     </div>
   )
 }

@@ -4,7 +4,10 @@ import { sendSuccess } from '../utils/apiResponse.js'
 import { ApiError } from '../utils/ApiError.js'
 
 export async function listProducts(_req: Request, res: Response) {
-  const products = await prisma.loanProduct.findMany({ orderBy: { name: 'asc' } })
+  // Phase 12.2: a product an admin has deactivated no longer appears in
+  // the public catalog, but existing applications/loans against it are
+  // completely unaffected — isActive only gates new interest.
+  const products = await prisma.loanProduct.findMany({ where: { isActive: true }, orderBy: { name: 'asc' } })
   sendSuccess(res, products)
 }
 

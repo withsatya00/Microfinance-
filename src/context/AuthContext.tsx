@@ -2,7 +2,16 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from '
 import { apiClient, getStoredToken, setStoredToken } from '../lib/apiClient'
 import { ApiClientError } from '../lib/apiTypes'
 
-export type UserRole = 'customer' | 'officer' | 'admin'
+export type UserRole = 'customer' | 'officer' | 'admin' | 'dsa'
+export type AdminRole =
+  | 'super_admin'
+  | 'operations_admin'
+  | 'branch_manager'
+  | 'credit_manager'
+  | 'finance_manager'
+  | 'collection_manager'
+  | 'support_staff'
+  | 'auditor'
 
 export interface DemoSession {
   id: string
@@ -10,6 +19,9 @@ export interface DemoSession {
   name: string
   email: string
   loggedInAt: string
+  adminRole: AdminRole | null
+  branchId: string | null
+  permissions: string[]
 }
 
 interface DemoLoginResponse {
@@ -19,6 +31,9 @@ interface DemoLoginResponse {
   role: UserRole
   demo: true
   token: string
+  adminRole?: AdminRole
+  branchId?: string | null
+  permissions?: string[]
 }
 
 interface DemoMeResponse {
@@ -27,13 +42,18 @@ interface DemoMeResponse {
   email: string
   role: UserRole
   demo: true
+  adminRole?: AdminRole
+  branchId?: string | null
+  permissions?: string[]
 }
 
 interface AuthContextValue {
   session: DemoSession | null
   isInitializing: boolean
-  login: (role: UserRole) => Promise<void>
+  login: (role: UserRole, adminRole?: AdminRole) => Promise<void>
   logout: () => Promise<void>
+  /** Admin-only: true if the current session's adminRole grants this permission. Always false for a non-admin session. */
+  hasPermission: (permission: string) => boolean
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null)
@@ -54,6 +74,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           name: me.name,
           email: me.email,
           loggedInAt: new Date().toISOString(),
+          adminRole: me.adminRole ?? null,
+          branchId: me.branchId ?? null,
+          permissions: me.permissions ?? [],
         })
       })
       .catch(() => {
@@ -63,8 +86,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .finally(() => setIsInitializing(false))
   }, [])
 
-  const login = async (role: UserRole) => {
-    const result = await apiClient.post<DemoLoginResponse>('/auth/demo-login', { role })
+  const login = async (role: UserRole, adminRole?: AdminRole) => {
+    const result = await apiClient.post<DemoLoginResponse>('/auth/demo-login', { role, adminRole })
     setStoredToken(result.token)
     setSession({
       id: result.id,
@@ -72,6 +95,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       name: result.name,
       email: result.email,
       loggedInAt: new Date().toISOString(),
+      adminRole: result.adminRole ?? null,
+      branchId: result.branchId ?? null,
+      permissions: result.permissions ?? [],
     })
   }
 
@@ -87,7 +113,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }
 
-  const value: AuthContextValue = { session, isInitializing, login, logout }
+  const hasPermission = (permission: string) => Boolean(session?.permissions.includes(permission))
+
+  const value: AuthContextValue = { session, isInitializing, login, logout, hasPermission }
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }

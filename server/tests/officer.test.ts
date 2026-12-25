@@ -235,6 +235,15 @@ describe('Officer collections', () => {
 })
 
 describe('Officer applications', () => {
+  async function findApplicationByReference(referenceCode: string) {
+    const list = await request(app)
+      .get('/api/officer/applications')
+      .set('Authorization', `Bearer ${officerToken}`)
+    const match = list.body.data.find((a: { referenceCode: string }) => a.referenceCode === referenceCode)
+    expect(match).toBeTruthy()
+    return match
+  }
+
   it('lists assigned applications', async () => {
     const res = await request(app)
       .get('/api/officer/applications')
@@ -244,13 +253,10 @@ describe('Officer applications', () => {
   })
 
   it('adds a verification note to an application', async () => {
-    const list = await request(app)
-      .get('/api/officer/applications')
-      .set('Authorization', `Bearer ${officerToken}`)
-    const applicationId = list.body.data[0].id
+    const application = await findApplicationByReference('TVX-APP-500123')
 
     const res = await request(app)
-      .post(`/api/officer/applications/${applicationId}/verification-note`)
+      .post(`/api/officer/applications/${application.id}/verification-note`)
       .set('Authorization', `Bearer ${officerToken}`)
       .send({ note: 'Verified address and documents on-site.' })
     expect(res.status).toBe(200)
@@ -258,40 +264,67 @@ describe('Officer applications', () => {
   })
 
   it('rejects an empty verification note', async () => {
-    const list = await request(app)
-      .get('/api/officer/applications')
-      .set('Authorization', `Bearer ${officerToken}`)
-    const applicationId = list.body.data[0].id
+    const application = await findApplicationByReference('TVX-APP-500123')
 
     const res = await request(app)
-      .post(`/api/officer/applications/${applicationId}/verification-note`)
+      .post(`/api/officer/applications/${application.id}/verification-note`)
       .set('Authorization', `Bearer ${officerToken}`)
       .send({ note: '' })
     expect(res.status).toBe(400)
   })
 
-  it('recommends an application for review', async () => {
-    const list = await request(app)
-      .get('/api/officer/applications')
-      .set('Authorization', `Bearer ${officerToken}`)
-    const applicationId = list.body.data[0].id
+  it('rejects recommend before credit assessment has run', async () => {
+    const application = await findApplicationByReference('TVX-APP-500210')
+    expect(application.currentStage).toBe('submitted')
 
     const res = await request(app)
-      .patch(`/api/officer/applications/${applicationId}/recommend`)
+      .patch(`/api/officer/applications/${application.id}/recommend`)
+      .set('Authorization', `Bearer ${officerToken}`)
+      .send({ action: 'recommend' })
+    expect(res.status).toBe(400)
+  })
+
+  it('runs credit assessment and records an indicative result', async () => {
+    const application = await findApplicationByReference('TVX-APP-500210')
+
+    const res = await request(app)
+      .post(`/api/officer/applications/${application.id}/credit-assessment`)
+      .set('Authorization', `Bearer ${officerToken}`)
+    expect(res.status).toBe(200)
+    expect(res.body.data.eligibilityChecked).toBe(true)
+    expect(res.body.data.currentStage).toBe('credit_assessment')
+    expect(typeof res.body.data.foirPercent).toBe('number')
+  })
+
+  it('rejects recommend while still at credit_assessment stage (needs field_verification)', async () => {
+    const application = await findApplicationByReference('TVX-APP-500210')
+    expect(application.currentStage).toBe('credit_assessment')
+
+    const res = await request(app)
+      .patch(`/api/officer/applications/${application.id}/recommend`)
+      .set('Authorization', `Bearer ${officerToken}`)
+      .send({ action: 'recommend' })
+    expect(res.status).toBe(400)
+  })
+
+  it('recommends an application that has completed field verification', async () => {
+    const application = await findApplicationByReference('TVX-APP-500123')
+    expect(application.currentStage).toBe('field_verification')
+
+    const res = await request(app)
+      .patch(`/api/officer/applications/${application.id}/recommend`)
       .set('Authorization', `Bearer ${officerToken}`)
       .send({ action: 'recommend' })
     expect(res.status).toBe(200)
     expect(res.body.data.recommendationStatus).toBe('recommend')
+    expect(res.body.data.currentStage).toBe('recommended_for_review')
   })
 
   it('rejects a reject-action without a reason', async () => {
-    const list = await request(app)
-      .get('/api/officer/applications')
-      .set('Authorization', `Bearer ${officerToken}`)
-    const applicationId = list.body.data[0].id
+    const application = await findApplicationByReference('TVX-APP-500123')
 
     const res = await request(app)
-      .patch(`/api/officer/applications/${applicationId}/recommend`)
+      .patch(`/api/officer/applications/${application.id}/recommend`)
       .set('Authorization', `Bearer ${officerToken}`)
       .send({ action: 'reject' })
     expect(res.status).toBe(400)
@@ -299,17 +332,54 @@ describe('Officer applications', () => {
   })
 
   it('accepts a reject action with a reason', async () => {
-    const list = await request(app)
-      .get('/api/officer/applications')
-      .set('Authorization', `Bearer ${officerToken}`)
-    const applicationId = list.body.data[1]?.id ?? list.body.data[0].id
+    const application = await findApplicationByReference('TVX-APP-500210')
 
     const res = await request(app)
-      .patch(`/api/officer/applications/${applicationId}/recommend`)
+      .patch(`/api/officer/applications/${application.id}/recommend`)
       .set('Authorization', `Bearer ${officerToken}`)
       .send({ action: 'reject', reason: 'Income does not support requested amount.' })
     expect(res.status).toBe(200)
     expect(res.body.data.status).toBe('rejected')
+  })
+
+  it('verifies a pending document for an assigned customer', async () => {
+    const customers = await request(app)
+      .get('/api/officer/customers')
+      .set('Authorization', `Bearer ${officerToken}`)
+    const customer = customers.body.data.find((c: { mobile: string }) => c.mobile === '9876543210')
+    expect(customer).toBeTruthy()
+    const pendingDoc = customer.documents.find((d: { status: string }) => d.status === 'pending')
+    expect(pendingDoc).toBeTruthy()
+
+    const res = await request(app)
+      .patch(`/api/officer/customers/${customer.id}/documents/${pendingDoc.id}/verify`)
+      .set('Authorization', `Bearer ${officerToken}`)
+      .send({ status: 'verified' })
+    expect(res.status).toBe(200)
+    expect(res.body.data.status).toBe('verified')
+  })
+
+  it('rejects a document rejection without a reason', async () => {
+    const customers = await request(app)
+      .get('/api/officer/customers')
+      .set('Authorization', `Bearer ${officerToken}`)
+    const customer = customers.body.data.find((c: { mobile: string }) => c.mobile === '9123456780')
+    const doc = customer.documents[0]
+
+    const res = await request(app)
+      .patch(`/api/officer/customers/${customer.id}/documents/${doc.id}/verify`)
+      .set('Authorization', `Bearer ${officerToken}`)
+      .send({ status: 'rejected' })
+    expect(res.status).toBe(400)
+    expect(res.body.error.fields).toHaveProperty('reason')
+  })
+
+  it('rejects verifying a document for a customer not assigned to this officer', async () => {
+    const res = await request(app)
+      .patch('/api/officer/customers/not-a-real-id/documents/not-a-real-id/verify')
+      .set('Authorization', `Bearer ${officerToken}`)
+      .send({ status: 'verified' })
+    expect(res.status).toBe(404)
   })
 })
 

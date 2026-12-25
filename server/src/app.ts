@@ -7,6 +7,7 @@ import { env } from './config/env.js'
 import { logger } from './config/logger.js'
 import { apiRouter } from './routes/index.js'
 import { attachDemoUser } from './middleware/demoAuth.js'
+import { attachAdminProfile } from './middleware/adminAuth.js'
 import { notFoundHandler, errorHandler } from './middleware/errorHandler.js'
 
 export function createApp() {
@@ -33,7 +34,7 @@ export function createApp() {
     }),
   )
 
-  app.use('/api', attachDemoUser, apiRouter)
+  app.use('/api', attachDemoUser, attachAdminProfile, apiRouter)
 
   app.use('/api', notFoundHandler)
   app.use(errorHandler)

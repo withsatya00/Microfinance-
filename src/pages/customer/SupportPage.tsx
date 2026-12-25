@@ -6,8 +6,10 @@ import { Button } from '../../components/ui/Button'
 import { Modal } from '../../components/ui/Modal'
 import { Input, Select, Textarea } from '../../components/ui/FormField'
 import { ButtonLink } from '../../components/ui/ButtonLink'
-import { LoadingState } from '../../components/ui/StateViews'
+import { Reveal } from '../../components/ui/Reveal'
+import { EmptyState, LoadingState } from '../../components/ui/StateViews'
 import { ApiErrorState } from '../../components/ui/ApiErrorState'
+import { PortalPageHeader } from '../../components/layout/PortalPageHeader'
 import { formatDate } from '../../utils/format'
 import { statusToVariant, formatStatusLabel } from '../../utils/statusBadge'
 import { useToast } from '../../context/ToastContext'
@@ -23,10 +25,20 @@ interface TicketForm {
   description: string
 }
 
-const initialTicketForm: TicketForm = { subject: '', category: '', priority: '', description: '' }
+const initialTicketForm: TicketForm = {
+  subject: '',
+  category: '',
+  priority: '',
+  description: '',
+}
 
 export function SupportPage() {
-  const { data: tickets, loading, error, retry } = useAsync(() => customerApi.listSupportTickets(), [])
+  const {
+    data: tickets,
+    loading,
+    error,
+    retry,
+  } = useAsync(() => customerApi.listSupportTickets(), [])
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [form, setForm] = useState<TicketForm>(initialTicketForm)
   const [errors, setErrors] = useState<Partial<TicketForm>>({})
@@ -61,7 +73,11 @@ export function SupportPage() {
       retry()
       showToast(`Support ticket ${ticket.ticketCode} raised successfully.`, 'success')
     } catch (apiError) {
-      if (apiError instanceof ApiClientError && apiError.kind === 'validation' && apiError.fields) {
+      if (
+        apiError instanceof ApiClientError &&
+        apiError.kind === 'validation' &&
+        apiError.fields
+      ) {
         setErrors((e) => ({ ...e, ...apiError.fields }))
       } else if (apiError instanceof ApiClientError) {
         showToast(apiError.message, 'error')
@@ -73,76 +89,106 @@ export function SupportPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="font-heading text-xl font-bold text-charcoal-900">Support</h2>
-          <p className="text-sm text-charcoal-500">
-            Raise a ticket or browse frequently asked questions.
-          </p>
-        </div>
-        <Button onClick={() => setIsModalOpen(true)} className="flex items-center gap-1.5">
-          <Plus className="size-4" aria-hidden="true" />
-          Raise a Ticket
-        </Button>
-      </div>
+      <PortalPageHeader
+        title="Support"
+        description="Raise a ticket or browse frequently asked questions."
+        actions={
+          <Button
+            onClick={() => setIsModalOpen(true)}
+            className="flex items-center gap-1.5"
+          >
+            <Plus className="size-4" aria-hidden="true" />
+            Raise a Ticket
+          </Button>
+        }
+      />
 
       {loading && <LoadingState label="Loading your support tickets..." />}
       {error && <ApiErrorState error={error} onRetry={retry} />}
 
-      {tickets && (
-        <div className="flex flex-col gap-4">
-          {tickets.map((ticket) => (
-            <Card key={ticket.id} className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <p className="font-heading text-sm font-semibold text-charcoal-900">
-                    {ticket.subject}
-                  </p>
-                  <Badge variant={statusToVariant(ticket.status)}>
-                    {formatStatusLabel(ticket.status)}
-                  </Badge>
-                </div>
-                <p className="mt-1 text-xs text-charcoal-500">
-                  {ticket.ticketCode} • {ticket.category} • Raised {formatDate(ticket.createdAt)}
-                </p>
+      {tickets &&
+        (tickets.length === 0 ? (
+          <EmptyState
+            title="No support tickets yet"
+            description="Raise a ticket if you need help with your loan, payments or documents."
+            action={
+              <Button onClick={() => setIsModalOpen(true)} size="sm">
+                Raise a Ticket
+              </Button>
+            }
+          />
+        ) : (
+          <div className="flex flex-col gap-4">
+            {tickets.map((ticket, index) => (
+              <Reveal key={ticket.id} delayMs={index * 50}>
+                <Card
+                  interactive
+                  className="flex flex-wrap items-center justify-between gap-3"
+                >
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="font-heading text-sm font-semibold text-charcoal-900">
+                        {ticket.subject}
+                      </p>
+                      <Badge variant={statusToVariant(ticket.status)}>
+                        {formatStatusLabel(ticket.status)}
+                      </Badge>
+                    </div>
+                    <p className="mt-1 text-xs text-charcoal-500">
+                      {ticket.ticketCode} • {ticket.category} • Raised{' '}
+                      {formatDate(ticket.createdAt)}
+                    </p>
+                  </div>
+                  <ButtonLink
+                    to={`/customer/support/${ticket.id}`}
+                    variant="outline"
+                    size="sm"
+                  >
+                    View Details
+                  </ButtonLink>
+                </Card>
+              </Reveal>
+            ))}
+          </div>
+        ))}
+
+      <Reveal delayMs={80}>
+        <Card>
+          <h3 className="font-heading text-base font-semibold text-charcoal-900">
+            Frequently Asked Questions
+          </h3>
+          <div className="mt-3 flex flex-col divide-y divide-charcoal-100">
+            {faqItems.map((faq, index) => (
+              <div key={faq.question} className="py-3">
+                <button
+                  type="button"
+                  onClick={() => setOpenFaqId(openFaqId === index ? null : index)}
+                  className="flex w-full items-center justify-between gap-3 text-left cursor-pointer"
+                  aria-expanded={openFaqId === index}
+                >
+                  <span className="text-sm font-medium text-charcoal-900">
+                    {faq.question}
+                  </span>
+                  <ChevronDown
+                    className={`size-4 shrink-0 text-charcoal-500 transition-transform ${
+                      openFaqId === index ? 'rotate-180' : ''
+                    }`}
+                  />
+                </button>
+                {openFaqId === index && (
+                  <p className="mt-2 text-sm text-charcoal-500">{faq.answer}</p>
+                )}
               </div>
-              <ButtonLink to={`/customer/support/${ticket.id}`} variant="outline" size="sm">
-                View Details
-              </ButtonLink>
-            </Card>
-          ))}
-        </div>
-      )}
+            ))}
+          </div>
+        </Card>
+      </Reveal>
 
-      <Card>
-        <h3 className="font-heading text-base font-semibold text-charcoal-900">
-          Frequently Asked Questions
-        </h3>
-        <div className="mt-3 flex flex-col divide-y divide-charcoal-100">
-          {faqItems.map((faq, index) => (
-            <div key={faq.question} className="py-3">
-              <button
-                type="button"
-                onClick={() => setOpenFaqId(openFaqId === index ? null : index)}
-                className="flex w-full items-center justify-between gap-3 text-left cursor-pointer"
-                aria-expanded={openFaqId === index}
-              >
-                <span className="text-sm font-medium text-charcoal-900">{faq.question}</span>
-                <ChevronDown
-                  className={`size-4 shrink-0 text-charcoal-500 transition-transform ${
-                    openFaqId === index ? 'rotate-180' : ''
-                  }`}
-                />
-              </button>
-              {openFaqId === index && (
-                <p className="mt-2 text-sm text-charcoal-500">{faq.answer}</p>
-              )}
-            </div>
-          ))}
-        </div>
-      </Card>
-
-      <Modal open={isModalOpen} onClose={() => setIsModalOpen(false)} title="Raise a Support Ticket">
+      <Modal
+        open={isModalOpen}
+        onClose={() => setIsModalOpen(false)}
+        title="Raise a Support Ticket"
+      >
         <form className="flex flex-col gap-4" onSubmit={handleSubmit} noValidate>
           <Input
             id="ticket-subject"
@@ -191,7 +237,12 @@ export function SupportPage() {
             error={errors.description}
           />
           <div className="mt-1 flex justify-end gap-3">
-            <Button type="button" variant="outline" onClick={() => setIsModalOpen(false)} disabled={isSubmitting}>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setIsModalOpen(false)}
+              disabled={isSubmitting}
+            >
               Cancel
             </Button>
             <Button type="submit" loading={isSubmitting}>
