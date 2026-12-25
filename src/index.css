@@ -1,0 +1,80 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap');
+
+@import 'tailwindcss';
+
+@theme {
+  --font-sans:
+    'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  --font-heading:
+    'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica,
+    Arial, sans-serif;
+
+  /* Primary - deep trust green */
+  --color-primary-50: #eef5f0;
+  --color-primary-100: #d4e8da;
+  --color-primary-200: #a9d1b5;
+  --color-primary-300: #7cb78e;
+  --color-primary-400: #4e9a6a;
+  --color-primary-500: #2f7d4d;
+  --color-primary-600: #1f633c;
+  --color-primary-700: #1b5e3c;
+  --color-primary-800: #164a30;
+  --color-primary-900: #123b27;
+  --color-primary-950: #0a2217;
+
+  /* Gold accent - muted, not neon */
+  --color-gold-50: #faf5e9;
+  --color-gold-100: #f2e5c4;
+  --color-gold-200: #e5cb8c;
+  --color-gold-300: #d8b35e;
+  --color-gold-400: #c9972f;
+  --color-gold-500: #b38226;
+  --color-gold-600: #956b20;
+  --color-gold-700: #78561c;
+
+  /* Ivory background */
+  --color-ivory-50: #fffdf9;
+  --color-ivory-100: #faf7ee;
+  --color-ivory-200: #f3ede0;
+
+  /* Charcoal text */
+  --color-charcoal-900: #1f2522;
+  --color-charcoal-700: #3a4440;
+  --color-charcoal-500: #5c6965;
+  --color-charcoal-300: #98a29e;
+  --color-charcoal-100: #dde3e0;
+
+  /* Status */
+  --color-success: #1f633c;
+  --color-success-bg: #e8f3ec;
+  --color-warning: #92650f;
+  --color-warning-bg: #faf0dc;
+  --color-danger: #a3342c;
+  --color-danger-bg: #faeceb;
+  --color-info: #2c5f8a;
+  --color-info-bg: #eaf2f8;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    @apply bg-ivory-100 text-charcoal-900 font-sans antialiased;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    @apply font-heading;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-primary-600);
+    outline-offset: 2px;
+  }
+}
