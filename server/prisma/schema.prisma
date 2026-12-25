@@ -1,0 +1,186 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// SQLite has no native enum support in Prisma, so role/status fields below are
+// plain strings. Allowed values are enforced in application code (Zod schemas,
+// middleware) — see src/schemas and src/middleware/demoAuth.ts.
+// Role: customer | officer | admin
+// KycStatus: verified | pending | rejected
+// LoanStatus: active | closed | pending | rejected
+// DocumentStatus: verified | pending | rejected
+// TicketStatus: open | in_progress | resolved
+// TicketPriority: low | medium | high
+
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  name      String
+  role      String
+  createdAt DateTime @default(now())
+
+  customerProfile CustomerProfile?
+  auditLogs       AuditLog[]
+}
+
+model CustomerProfile {
+  id             String @id @default(cuid())
+  userId         String @unique
+  user           User   @relation(fields: [userId], references: [id])
+  mobile         String
+  dob            String
+  panMasked      String
+  aadhaarMasked  String
+  addressLine    String
+  city           String
+  state          String
+  pincode        String
+  employmentType String
+  employerName   String
+  monthlyIncome  Float
+  kycStatus      String @default("pending")
+
+  loanApplications LoanApplication[]
+  loans            Loan[]
+  documents        Document[]
+  supportTickets   SupportTicket[]
+  notifications    Notification[]
+}
+
+model LoanProduct {
+  id                String @id @default(cuid())
+  slug              String @unique
+  name              String
+  tagline           String
+  description       String
+  loanAmountMin     Float
+  loanAmountMax     Float
+  tenureMonthsMin   Int
+  tenureMonthsMax   Int
+  indicativeRateMin Float
+  indicativeRateMax Float
+
+  loanApplications LoanApplication[]
+  loans            Loan[]
+}
+
+model LoanApplication {
+  id              String           @id @default(cuid())
+  referenceCode   String           @unique
+  customerId      String?
+  customer        CustomerProfile? @relation(fields: [customerId], references: [id])
+  productId       String
+  product         LoanProduct      @relation(fields: [productId], references: [id])
+  fullName        String
+  mobile          String
+  email           String?
+  requestedAmount Float
+  tenureMonths    Int
+  purpose         String
+  status          String           @default("pending")
+  createdAt       DateTime         @default(now())
+}
+
+model Loan {
+  id                       String          @id @default(cuid())
+  customerId               String
+  customer                 CustomerProfile @relation(fields: [customerId], references: [id])
+  productId                String
+  product                   LoanProduct     @relation(fields: [productId], references: [id])
+  principal                Float
+  interestRate             Float
+  tenureMonths              Int
+  emi                       Float
+  startDate                 DateTime?
+  status                    String          @default("active")
+  paidAmount                Float           @default(0)
+  outstandingAmount         Float           @default(0)
+  nextEmiDate               DateTime?
+  nextEmiAmount             Float?
+  repaymentProgressPercent  Int             @default(0)
+
+  repayments Repayment[]
+}
+
+model Repayment {
+  id            String    @id @default(cuid())
+  loanId        String
+  loan          Loan      @relation(fields: [loanId], references: [id])
+  installmentNo Int
+  dueDate       DateTime
+  amount        Float
+  status        String
+  paidDate      DateTime?
+  receiptNo     String?
+  method        String?
+}
+
+model Document {
+  id         String          @id @default(cuid())
+  customerId String
+  customer   CustomerProfile @relation(fields: [customerId], references: [id])
+  type       String
+  status     String          @default("pending")
+  fileName   String?
+  uploadedAt DateTime?
+}
+
+model Branch {
+  id      String @id @default(cuid())
+  name    String
+  city    String
+  state   String
+  address String
+  phone   String
+  hours   String
+  lat     Float
+  lng     Float
+}
+
+model SupportTicket {
+  id         String          @id @default(cuid())
+  ticketCode String          @unique
+  customerId String
+  customer   CustomerProfile @relation(fields: [customerId], references: [id])
+  subject    String
+  category   String
+  priority   String
+  status     String          @default("open")
+  createdAt  DateTime        @default(now())
+
+  messages TicketMessage[]
+}
+
+model TicketMessage {
+  id       String        @id @default(cuid())
+  ticketId String
+  ticket   SupportTicket @relation(fields: [ticketId], references: [id])
+  sender   String
+  text     String
+  sentAt   DateTime      @default(now())
+}
+
+model Notification {
+  id         String          @id @default(cuid())
+  customerId String
+  customer   CustomerProfile @relation(fields: [customerId], references: [id])
+  title      String
+  message    String
+  type       String
+  read       Boolean         @default(false)
+  createdAt  DateTime        @default(now())
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id])
+  action    String
+  details   String?
+  createdAt DateTime @default(now())
+}
