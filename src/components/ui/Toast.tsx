@@ -28,7 +28,7 @@ export function ToastContainer() {
             key={toast.id}
             role="status"
             className={cn(
-              'flex items-start gap-2 rounded-lg border p-3 shadow-md text-sm',
+              'animate-fade-up flex items-start gap-2 rounded-lg border p-3 shadow-elevated text-sm',
               variantStyles[toast.variant],
             )}
           >

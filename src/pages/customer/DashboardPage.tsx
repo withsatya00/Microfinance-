@@ -1,4 +1,4 @@
-import { FileCheck, LifeBuoy, Plus, Wallet } from 'lucide-react'
+import { CalendarClock, FileCheck, LifeBuoy, Plus, ShieldCheck, Wallet } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { Card } from '../../components/ui/Card'
 import { Badge } from '../../components/ui/Badge'
@@ -25,10 +25,9 @@ export function DashboardPage() {
     return (
       <div className="flex flex-col gap-6">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <SkeletonCard />
-          <SkeletonCard />
-          <SkeletonCard />
-          <SkeletonCard />
+          {Array.from({ length: 4 }).map((_, i) => (
+            <SkeletonCard key={i} />
+          ))}
         </div>
       </div>
     )
@@ -41,33 +40,58 @@ export function DashboardPage() {
   if (!dashboard) return null
 
   const { activeLoan } = dashboard
+  const firstName = (session?.name ?? dashboard.profile.name).split(' ')[0]
+  const isKycVerified = dashboard.profile.kycStatus === 'verified'
+  const isHealthy = activeLoan ? activeLoan.repaymentProgressPercent >= 25 : true
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-col gap-1">
-        <h2 className="font-heading text-xl font-bold text-charcoal-900">
-          Welcome back, {(session?.name ?? dashboard.profile.name).split(' ')[0]}
-        </h2>
-        <p className="text-sm text-charcoal-500">
-          Here is a snapshot of your loans, payments and account activity.
-        </p>
-      </div>
+      <Card variant="dark" className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-center gap-4">
+          <span className="flex size-14 shrink-0 items-center justify-center rounded-full bg-white/15 font-heading text-xl font-bold">
+            {firstName.charAt(0).toUpperCase()}
+          </span>
+          <div>
+            <h2 className="font-heading text-xl font-bold">Welcome back, {firstName}</h2>
+            <p className="mt-1 text-sm text-primary-100">
+              Here is a snapshot of your loans, payments and account activity.
+            </p>
+          </div>
+        </div>
+        <div className="flex items-center gap-2 rounded-lg bg-white/10 px-3 py-2 text-sm">
+          <ShieldCheck className="size-4 shrink-0 text-gold-300" aria-hidden="true" />
+          KYC {formatStatusLabel(dashboard.profile.kycStatus)}
+        </div>
+      </Card>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard
           label="KYC Status"
           value={formatStatusLabel(dashboard.profile.kycStatus)}
           icon={FileCheck}
+          trend={isKycVerified ? 'Fully verified' : 'Action needed'}
+          trendDirection={isKycVerified ? 'up' : 'down'}
         />
-        <StatCard label="Active Loans" value={String(dashboard.activeLoanCount)} icon={Wallet} />
-        <StatCard label="Total Outstanding" value={formatCurrencyINR(dashboard.totalOutstanding)} />
+        <StatCard
+          label="Active Loans"
+          value={String(dashboard.activeLoanCount)}
+          icon={Wallet}
+          trend={dashboard.activeLoanCount > 0 ? '1 in good standing' : 'None active'}
+          trendDirection="neutral"
+        />
+        <StatCard
+          label="Total Outstanding"
+          value={formatCurrencyINR(dashboard.totalOutstanding)}
+          trend={isHealthy ? 'On track' : 'Early in tenure'}
+          trendDirection={isHealthy ? 'up' : 'neutral'}
+        />
         <StatCard label="Total Savings Balance" value={formatCurrencyINR(totalSavings)} />
       </div>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <div className="flex flex-col gap-6 lg:col-span-2">
           {activeLoan ? (
-            <Card>
+            <Card variant="accent">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <p className="text-xs text-charcoal-500">Active Loan</p>
@@ -80,19 +104,25 @@ export function DashboardPage() {
                 </Badge>
               </div>
 
-              <div className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-4">
-                <div>
-                  <p className="text-xs text-charcoal-500">Next EMI Amount</p>
-                  <p className="mt-1 font-heading text-base font-semibold text-charcoal-900">
-                    {activeLoan.nextEmiAmount ? formatCurrencyINR(activeLoan.nextEmiAmount) : '—'}
-                  </p>
+              <div className="mt-5 flex flex-col gap-4 rounded-lg bg-primary-50 p-4 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex items-center gap-2">
+                  <CalendarClock className="size-5 shrink-0 text-primary-700" aria-hidden="true" />
+                  <div>
+                    <p className="text-xs text-charcoal-500">Next EMI</p>
+                    <p className="font-heading text-lg font-bold text-charcoal-900">
+                      {activeLoan.nextEmiAmount ? formatCurrencyINR(activeLoan.nextEmiAmount) : '—'}
+                    </p>
+                  </div>
                 </div>
-                <div>
-                  <p className="text-xs text-charcoal-500">Due Date</p>
-                  <p className="mt-1 font-heading text-base font-semibold text-charcoal-900">
+                <p className="text-sm text-charcoal-700">
+                  Due{' '}
+                  <span className="font-semibold text-charcoal-900">
                     {activeLoan.nextEmiDate ? formatDate(activeLoan.nextEmiDate) : '—'}
-                  </p>
-                </div>
+                  </span>
+                </p>
+              </div>
+
+              <div className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-2">
                 <div>
                   <p className="text-xs text-charcoal-500">Paid So Far</p>
                   <p className="mt-1 font-heading text-base font-semibold text-charcoal-900">
@@ -172,13 +202,21 @@ export function DashboardPage() {
             {dashboard.recentNotifications.length === 0 ? (
               <p className="mt-3 text-sm text-charcoal-500">No recent activity yet.</p>
             ) : (
-              <ul className="mt-4 flex flex-col gap-3">
-                {dashboard.recentNotifications.map((item) => (
-                  <li key={item.id} className="flex items-start justify-between gap-3 text-sm">
-                    <span className="text-charcoal-700">{item.title}</span>
-                    <span className="shrink-0 whitespace-nowrap text-xs text-charcoal-500">
-                      {formatDate(item.createdAt)}
-                    </span>
+              <ul className="mt-4 flex flex-col">
+                {dashboard.recentNotifications.map((item, index) => (
+                  <li key={item.id} className="relative flex gap-3 pb-5 last:pb-0">
+                    <div className="flex flex-col items-center">
+                      <span className="mt-1 size-2 shrink-0 rounded-full bg-primary-700" />
+                      {index < dashboard.recentNotifications.length - 1 && (
+                        <span className="mt-1 w-px flex-1 bg-charcoal-100" />
+                      )}
+                    </div>
+                    <div className="flex flex-1 items-start justify-between gap-3 text-sm">
+                      <span className="text-charcoal-700">{item.title}</span>
+                      <span className="shrink-0 whitespace-nowrap text-xs text-charcoal-500">
+                        {formatDate(item.createdAt)}
+                      </span>
+                    </div>
                   </li>
                 ))}
               </ul>
